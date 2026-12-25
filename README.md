@@ -1,0 +1,95 @@
+# Skarnfall: Hold the Beacon
+
+**[Project page](https://hendrikreh.github.io/Skarnfall/)** · **[Player’s guide](https://hendrikreh.github.io/Skarnfall/guide.html)** · **[Help](https://hendrikreh.github.io/Skarnfall/help.html)**
+
+A 3D tower defence game for Apple silicon Macs, written in Rust with [Bevy](https://bevy.org) 0.20.
+
+The Skarn grow crystal ore on their backs and cannot leave a light alone. You run the garrison around a lighthouse, on
+whatever budget the Compact had left over. Seven towers, seven kinds of creature, three maps with 41 waves, and endless
+waves after that.
+
+![The Undercroft: a Cathedral, a huge creature with glowing crystals, walks towards the towers](docs/screenshots/undercroft.png)
+
+| Ochre Flats | Pale Shelf |
+| --- | --- |
+| ![One road across an orange plain, with towers firing at a column of Skarn](docs/screenshots/ochre-flats.png) | ![Two roads across a blue ice field](docs/screenshots/pale-shelf.png) |
+| **Menu** | **Tower panel** |
+| ![Main menu with three maps, difficulty, volume and an overview of the creatures](docs/screenshots/menu.png) | ![A selected tower with its range, damage, target, upgrade and selling price](docs/screenshots/tower-panel.png) |
+
+Every model comes from a Blender script, every sound and both music tracks are synthesized. The game plays offline, has no
+account and sends nothing.
+
+## Install
+
+There is no ready-made download. You need a Mac with Apple silicon, Apple’s command line tools
+(`xcode-select --install`) and Rust 1.97.1 or newer from [rustup.rs](https://rustup.rs). Blender is only needed to change
+the models or sounds.
+
+```bash
+git clone https://github.com/HendrikReh/Skarnfall.git
+cd Skarnfall
+./tools/package.sh
+open dist/Skarnfall.app
+```
+
+The first build compiles the Bevy engine and takes several minutes. Move `dist/Skarnfall.app` to your applications if you
+want to keep it. The app is signed for the Mac that built it, not notarized by Apple.
+
+Developed and tested on macOS 27.3 with an M4 Pro.
+
+## Play
+
+| Input | Does |
+| --- | --- |
+| 1 to 7, or the build bar | Choose a tower; click to place it, Shift-click to place several |
+| Click a tower | Select it: U upgrades, T changes the target, X sells |
+| Q | Skyfire, a strike from orbit that you aim |
+| E | Overclock, every tower fires faster for 9 seconds |
+| N / F / Space | Next wave / game speed / pause |
+| W A S D or arrows, scroll or pinch, right-drag | Move, zoom, turn |
+
+Hold a map to unlock the next one. An untouched Beacon earns all three marks. After a win you can keep going into endless
+waves. Towers, creatures, difficulty and advice are in the [player’s guide](https://hendrikreh.github.io/Skarnfall/guide.html).
+
+Progress is saved in `~/Library/Application Support/Skarnfall/progress.txt`.
+
+## Change things
+
+| Path | What |
+| --- | --- |
+| `src/data.rs` | Every tower, creature, map, wave and joke. Waves are written like `nib*12@0.5+3/1`: 12 nibs, 0.5 s apart, after 3 s, on the second road (roads count from 0) |
+| `src/combat.rs`, `src/bugs.rs` | Weapons and creatures |
+| `src/world.rs` | Terrain, scenery, light, camera |
+| `src/ui.rs` | Menu and controls on screen |
+| `src/dev.rs` | Test bot, screenshots and films |
+| `tools/build_models.py` | Models |
+| `tools/render_icons.py` | Interface icons and the app icon |
+| `tools/build_audio.py` | Sounds, the distant front and music (needs ffmpeg) |
+| `tools/mix_audio.py` | Mixes a logged battle to one file, to check the sound without playing (needs numpy and ffmpeg) |
+| `pages/` | Project page, player’s guide and help |
+
+`cargo run --release` starts the game from the source. The three scripts for models, icons and audio run inside Blender 5.3:
+
+```bash
+Blender -b --factory-startup -P tools/build_models.py -- assets/models
+Blender -b --factory-startup -P tools/render_icons.py -- assets/icons tools/icon.png
+Blender -b --factory-startup -P tools/build_audio.py -- assets/audio
+```
+
+## Test
+
+```bash
+cargo test
+```
+
+The tests cover the rules, the save file and the numbers in the player’s guide, so a changed tower also needs a changed
+guide. `tools/balance.sh` lets a bot play all nine combinations of map and difficulty and prints how each one ended.
+
+The bot can also take pictures without opening a window. This plays the second map on Regular at four times the speed and
+saves two pictures to `shots/`:
+
+```bash
+SKARN_BOT=1:1:4 SKARN_SHOTS=30,60 cargo run --release
+```
+
+All options are listed at the top of `src/dev.rs`.

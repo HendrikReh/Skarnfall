@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skarnfall · Hold the Beacon</title>
+  <meta name="description" content="A 3D tower defence game for Apple silicon Macs. Giant crystal-backed bugs want your lighthouse. Seven towers, three maps and a very small budget.">
+  <meta name="theme-color" content="#14191b">
+  <link rel="canonical" href="https://hendrikreh.github.io/Skarnfall/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Skarnfall · Hold the Beacon">
+  <meta property="og:description" content="A 3D tower defence game for Apple silicon Macs, with giant bugs, a lighthouse and a very small budget.">
+  <meta property="og:url" content="https://hendrikreh.github.io/Skarnfall/">
+  <meta property="og:image" content="https://hendrikreh.github.io/Skarnfall/assets/social-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A huge spider-like creature with glowing crystals walks towards a group of towers in a violet cavern.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="site.js"></script>
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="wrap bar">
+    <a class="brand" href="#top"><img src="assets/logo.svg" alt="" width="40" height="40"><span>Skarnfall</span></a>
+    <nav aria-label="Main menu">
+      <a href="#visitors">Visitors</a>
+      <a href="#towers">Towers</a>
+      <a href="#maps">Maps</a>
+      <a href="guide.html">Guide</a>
+      <a href="#install">Install</a>
+      <a class="outline" href="https://github.com/HendrikReh/Skarnfall">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero wrap" aria-labelledby="headline">
+      <div class="intro">
+        <div>
+          <h1 id="headline">Hold the Beacon</h1>
+          <p class="pitch">Giant crystal-backed bugs want your lighthouse. Skarnfall is a 3D tower defence game for Apple silicon Macs, with seven towers, three maps and whatever budget was left over.</p>
+        </div>
+        <div>
+          <div class="actions">
+            <a class="button" href="#install">Install it yourself</a>
+            <a class="more" href="guide.html">Read the player’s guide</a>
+          </div>
+          <p class="note">Plays offline. No account, no ads, no tracking.</p>
+        </div>
+      </div>
+      <figure class="film" id="film">
+        <div class="frame">
+          <video poster="assets/hero.webp" width="1280" height="720" muted loop playsinline preload="metadata" aria-label="A Cathedral, a huge creature on eight legs, walks along a road in a violet cavern while towers fire missiles and shells at it. A burning strike from orbit hits it.">
+            <source src="assets/hero.mp4" type="video/mp4">
+          </video>
+          <div class="ease" aria-hidden="true">AT EASE</div>
+        </div>
+        <figcaption>
+          <button class="button" type="button" id="toggle" hidden>Pause</button>
+          <span id="mood" role="status">Filmed in the game, shown here without sound.</span>
+        </figcaption>
+      </figure>
+    </section>
+
+    <div class="bulletin">
+      <div class="stripes" aria-hidden="true"></div>
+      <p class="wrap"><strong>Civic bulletin</strong> <span id="bulletin" role="status">Morale is up nine points since we stopped measuring it.</span> <button type="button" id="next-bulletin" hidden>Next bulletin</button></p>
+    </div>
+
+    <section class="paper" id="visitors" aria-labelledby="visitors-title">
+      <div class="wrap">
+        <h2 id="visitors-title">Know your visitors</h2>
+        <p class="lead">The Skarn grow crystal ore on their backs and cannot leave a light alone. Seven kinds come down the road, and no single tower handles them all.</p>
+        <ul class="cast">
+          <li>
+            <img src="assets/bug-nib.webp" alt="" width="640" height="480" loading="lazy">
+            <h3>Nib</h3>
+            <p>is small and fast and never comes alone. Lightning and mortar shells deal with a whole swarm at once.</p>
+          </li>
+          <li>
+            <img src="assets/bug-drudge.webp" alt="" width="640" height="480" loading="lazy">
+            <h3>Drudge</h3>
+            <p>is the working class of the hive. A little armour, steady legs and a great many colleagues.</p>
+          </li>
+          <li>
+            <img src="assets/bug-veil.webp" alt="" width="640" height="480" loading="lazy">
+            <h3>Veil</h3>
+            <p>flies past the bends in the road, straight over your mortars. Skyhook missiles hit it two and a half times as hard.</p>
+          </li>
+          <li>
+            <img src="assets/bug-brooder.webp" alt="" width="640" height="480" loading="lazy">
+            <h3>Brooder</h3>
+            <p>bursts into five nibs when it dies. Kill it early, while the nibs still have a long way to walk.</p>
+          </li>
+          <li>
+            <img src="assets/bug-chorister.webp" alt="" width="640" height="480" loading="lazy">
+            <h3>Chorister</h3>
+            <p>sings, and every Skarn close by heals. Set a tower to aim at the closest creature and put it near the choir.</p>
+          </li>
+          <li>
+            <img src="assets/bug-bulwark.webp" alt="" width="640" height="480" loading="lazy">
+            <h3>Bulwark</h3>
+            <p>carries armour that small rounds bounce off. The Meridian Lance ignores armour completely.</p>
+          </li>
+          <li class="boss">
+            <div>
+              <h3>Cathedral</h3>
+              <p>The hive’s holy place, on legs. It is slow, armoured and calls in new creatures every few seconds. If it reaches the Beacon, it takes 15 of your 20 points in one bite.</p>
+            </div>
+            <img src="assets/bug-cathedral.webp" alt="The Cathedral, a dark creature on eight long legs with rose-coloured crystals on its back" width="960" height="720" loading="lazy">
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="wrap block" id="towers" aria-labelledby="towers-title">
+      <h2 id="towers-title">Seven ways to spend the budget</h2>
+      <p class="lead">Every kill pays ore. Ore buys towers and two upgrades for each of them. The prices below are for a new tower.</p>
+      <ul class="towers">
+        <li>
+          <img src="assets/tower-muster.webp" alt="" width="480" height="480" loading="lazy">
+          <h3>Muster Post</h3>
+          <p class="cost">60 ore</p>
+          <p>Three volunteers, two helmets that fit. Cheap, and it hits ground and air.</p>
+        </li>
+        <li>
+          <img src="assets/tower-autocannon.webp" alt="" width="480" height="480" loading="lazy">
+          <h3>Autocannon</h3>
+          <p class="cost">110 ore</p>
+          <p>Steady twin-barrel fire against anything without much armour.</p>
+        </li>
+        <li>
+          <img src="assets/tower-mortar.webp" alt="" width="480" height="480" loading="lazy">
+          <h3>Drumfire Mortar</h3>
+          <p class="cost">150 ore</p>
+          <p>Lobs shells into crowds. No use against flyers or anything right next to it.</p>
+        </li>
+        <li>
+          <img src="assets/tower-cryo.webp" alt="" width="480" height="480" loading="lazy">
+          <h3>Frostline</h3>
+          <p class="cost">100 ore</p>
+          <p>Coolant that slows everything it touches. Pair it with bigger guns.</p>
+        </li>
+        <li>
+          <img src="assets/tower-arc.webp" alt="" width="480" height="480" loading="lazy">
+          <h3>Arc Pylon</h3>
+          <p class="cost">180 ore</p>
+          <p>Lightning that jumps from creature to creature. Loves a tight formation.</p>
+        </li>
+        <li>
+          <img src="assets/tower-lance.webp" alt="" width="480" height="480" loading="lazy">
+          <h3>Meridian Lance</h3>
+          <p class="cost">260 ore</p>
+          <p>A slow, very long beam that passes through the whole queue.</p>
+        </li>
+        <li>
+          <img src="assets/tower-skyhook.webp" alt="" width="480" height="480" loading="lazy">
+          <h3>Skyhook Battery</h3>
+          <p class="cost">160 ore</p>
+          <p>Homing missiles for the ground and, above all, for the air.</p>
+        </li>
+        <li class="tip">
+          <h3>Changed your mind?</h3>
+          <p>Sell a tower and get 70% of everything you spent on it back. Accounting calls this generous.</p>
+        </li>
+      </ul>
+    </section>
+
+    <section class="wrap split flip" id="skyfire" aria-labelledby="skyfire-title">
+      <div>
+        <h2 id="skyfire-title">When the budget is not enough</h2>
+        <p><strong>Skyfire</strong> is a strike from orbit. You aim it, it burns through armour, and it is ready again after 55 seconds.</p>
+        <p><strong>Overclock</strong> makes every tower fire 60% faster for nine seconds. The manufacturer has asked us to stop.</p>
+        <button class="quiet" type="button" id="strike-toggle" hidden>Stop the film</button>
+      </div>
+      <div class="shot">
+        <video id="strike" poster="assets/skyfire.webp" width="960" height="540" muted loop playsinline preload="none" aria-label="On an orange plain, towers fire at a column of armoured creatures. A burning strike from orbit hits the last one in the row.">
+          <source src="assets/skyfire.mp4" type="video/mp4">
+        </video>
+      </div>
+    </section>
+
+    <section class="wrap block" id="maps" aria-labelledby="maps-title">
+      <h2 id="maps-title">Three postings, 41 waves</h2>
+      <p class="lead">Hold one map to be posted to the next. Win without a scratch on the Beacon for all three marks, or keep going into endless waves.</p>
+      <ul class="maps">
+        <li>
+          <img src="assets/map-ochre.webp" alt="A dusty orange plain with one winding road, towers firing at a crowd of crystal-backed bugs" width="960" height="600" loading="lazy">
+          <h3>Ochre Flats</h3>
+          <p class="where">Outer Farmstead 9, 12 waves</p>
+          <p>One road in. The land is flat, the crops are dead and the lighthouse is, for reasons of budget, inland.</p>
+        </li>
+        <li>
+          <img src="assets/map-pale.webp" alt="A blue ice field with two roads: a long glowing line of Drudges on one, striped Brooders on the other" width="960" height="600" loading="lazy">
+          <h3>Pale Shelf</h3>
+          <p class="where">Glacial Relay 4, 14 waves</p>
+          <p>Two roads meet under the ice. The relay crew asked for a second garrison and received a second flag.</p>
+        </li>
+        <li>
+          <img src="assets/map-undercroft.webp" alt="A dark violet cavern where two Cathedrals with glowing crystals and three armoured Bulwarks walk towards the towers" width="960" height="600" loading="lazy">
+          <h3>The Undercroft</h3>
+          <p class="where">Hive Threshold, 15 waves</p>
+          <p>We found where they come from. Naturally, we built a lighthouse on it.</p>
+        </li>
+      </ul>
+    </section>
+
+    <section class="wrap split last" aria-labelledby="control-title">
+      <div>
+        <h2 id="control-title">You give the orders</h2>
+        <p>Pick a tower, see its range, click to build. Upgrade it, or tell it to aim at the first, last, closest or strongest creature.</p>
+        <p>The next wave is always announced, so you can build for what is coming. Feeling confident? Call it early and get paid for the seconds you skip.</p>
+        <p>All orders and keys are in the <a href="guide.html">player’s guide</a>.</p>
+      </div>
+      <a class="shot" href="assets/tower-panel.png"><img src="assets/tower-panel.png" alt="The game with a selected tower: its range on the ground, a panel with damage, range, target, upgrade and sell, and the build bar at the bottom." width="1440" height="900" loading="lazy"></a>
+    </section>
+
+    <section class="install" id="install" aria-labelledby="install-title">
+      <div class="wrap">
+        <h2 id="install-title">Report for duty</h2>
+        <p class="lead">There is no ready-made download. You build the game yourself with one command, and everything it needs is in the repository.</p>
+        <div class="columns">
+          <div>
+            <h3>What you need</h3>
+            <ul class="needs">
+              <li>a Mac with Apple silicon</li>
+              <li>Apple’s command line tools (<code class="whole">xcode-select --install</code>)</li>
+              <li>Rust 1.97.1 or newer from <a href="https://rustup.rs">rustup.rs</a></li>
+              <li>about 3&nbsp;GB of free space while building</li>
+            </ul>
+            <p>The first build downloads and compiles the Bevy game engine, so it takes several minutes. Later builds are quick.</p>
+            <p>Developed and tested on macOS&nbsp;27.3 with an M4&nbsp;Pro. If something goes wrong, see <a href="help.html">Help</a>.</p>
+          </div>
+          <ol class="commands">
+            <li>
+              <h3>Get the code</h3>
+              <div class="code"><pre tabindex="0"><code>git clone https://github.com/HendrikReh/Skarnfall.git
+cd Skarnfall</code></pre></div>
+            </li>
+            <li>
+              <h3>Build the app</h3>
+              <div class="code"><pre tabindex="0"><code>./tools/package.sh</code></pre></div>
+            </li>
+            <li>
+              <h3>Move it to your applications and play</h3>
+              <div class="code"><pre tabindex="0"><code>mv dist/Skarnfall.app /Applications/
+open /Applications/Skarnfall.app</code></pre></div>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Hendrik Reh</span>
+      <a href="https://github.com/HendrikReh/Skarnfall">Code</a>
+      <a href="guide.html">Player’s guide</a>
+      <a href="help.html">Help</a>
+      <a href="https://github.com/HendrikReh">More projects</a>
+      <span class="legal">Built with Rust and Bevy. Models are made by a Blender script. Every shot, siren and explosion is synthesized, and so is the music.</span>
+    </div>
+  </footer>
+</body>
+</html>

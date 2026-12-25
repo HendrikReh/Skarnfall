@@ -1,0 +1,42 @@
+#!/bin/zsh
+# Builds dist/Skarnfall.app for Apple silicon and signs it for local use.
+set -e
+cd "$(dirname "$0")/.."
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+cargo build --release
+app=dist/Skarnfall.app
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp target/release/skarnfall "$app/Contents/MacOS/Skarnfall"
+cp -R assets "$app/Contents/Resources/assets"
+find "$app" -name .DS_Store -delete
+
+set=$(mktemp -d)/Skarnfall.iconset
+mkdir -p "$set"
+for s in 16 32 128 256 512; do
+  sips -z $s $s tools/icon.png --out "$set/icon_${s}x${s}.png" >/dev/null
+  sips -z $((s * 2)) $((s * 2)) tools/icon.png --out "$set/icon_${s}x${s}@2x.png" >/dev/null
+done
+iconutil -c icns "$set" -o "$app/Contents/Resources/Skarnfall.icns"
+
+cat > "$app/Contents/Info.plist" <<P
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Skarnfall</string>
+  <key>CFBundleDisplayName</key><string>Skarnfall</string>
+  <key>CFBundleIdentifier</key><string>local.skarnfall.game</string>
+  <key>CFBundleExecutable</key><string>Skarnfall</string>
+  <key>CFBundleIconFile</key><string>Skarnfall</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
+  <key>CFBundleVersion</key><string>$version</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.strategy-games</string>
+  <key>LSArchitecturePriority</key><array><string>arm64</string></array>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+</dict></plist>
+P
+codesign --force --deep --sign - "$app"
+echo "Built $app ($(du -sh "$app" | cut -f1 | tr -d ' '))"
