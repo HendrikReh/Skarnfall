@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "skarnfall",
+  "project_id": "368146ce-d19d-46a4-8724-5c0374406111"
+}
