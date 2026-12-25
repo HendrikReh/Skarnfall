@@ -45,6 +45,7 @@ pub struct Dev {
     think: f32,
     wave: usize,
     frames: (u32, f32, f32),
+    ended: Option<f32>,
     done_at: Option<f32>,
 }
 
@@ -149,8 +150,8 @@ pub fn bot(
         return;
     }
     let now = time.elapsed_secs();
-    if let Some(t) = dev.done_at
-        && now > t + 2.0
+    if let Some(t) = dev.ended
+        && now > t + 4.0
         && !dev.then.is_empty()
     {
         out.write(match std::mem::take(&mut dev.then).as_str() {
@@ -181,6 +182,7 @@ pub fn bot(
     }
     if run.over() {
         if dev.done_at.is_none() {
+            dev.ended = Some(now);
             // Leave time for the last picture to reach the disk.
             dev.done_at = Some(now + dev.end_shots.last().map_or(2.0, |s| s + 6.0));
             let later: Vec<f32> = dev.end_shots.drain(..).map(|s| now + s).collect();
