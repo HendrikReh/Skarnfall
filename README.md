@@ -68,6 +68,7 @@ Progress is saved in `~/Library/Application Support/Skarnfall/progress.txt`.
 | `tools/build_audio.py` | Sounds, the distant front and music (needs ffmpeg) |
 | `tools/mix_audio.py` | Mixes a logged battle to one file, to check the sound without playing (needs numpy and ffmpeg) |
 | `pages/` | Project page, player’s guide and help |
+| `.beads/issues.jsonl` | What was done and what is still open, one task per line. `bd bootstrap` loads it into [Beads](https://github.com/gastownhall/beads) |
 
 `cargo run --release` starts the game from the source. The three scripts for models, icons and audio run inside Blender 5.3:
 
@@ -106,4 +107,4 @@ covers everything in this repository: code, models, pictures, sounds, music and 
 
 Bevy and the other libraries the build downloads have their own licences. The files `AGENTS.md` and `CLAUDE.md` and the
 folders `.agents`, `.beads`, `.claude`, `.codex` and `.cursor` come from the issue tracker
-[Beads](https://github.com/gastownhall/beads) and are under its MIT licence.
+[Beads](https://github.com/gastownhall/beads) and are under its MIT licence, apart from the task list `.beads/issues.jsonl`.
