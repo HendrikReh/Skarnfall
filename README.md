@@ -104,4 +104,6 @@ All options are listed at the top of `src/dev.rs`.
 changes, as long as nobody makes money with it. Pass the licence and its "Required Notice" line on with every copy. This
 covers everything in this repository: code, models, pictures, sounds, music and texts.
 
-Bevy and the other libraries the build downloads have their own licences.
+Bevy and the other libraries the build downloads have their own licences. The files `AGENTS.md` and `CLAUDE.md` and the
+folders `.agents`, `.beads`, `.claude`, `.codex` and `.cursor` come from the issue tracker
+[Beads](https://github.com/gastownhall/beads) and are under its MIT licence.
