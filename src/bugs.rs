@@ -10,9 +10,10 @@ use crate::{
     data::*,
     fx::{Fx, Glow},
     game::{Level, Models, Phase, Run},
+    land::Relief,
     rig::Rig,
     ui::RebuildUi,
-    world::{CameraRig, Field, Lane, MainCamera, PATH_DEPTH, Tinted, smooth},
+    world::{CameraRig, Field, MainCamera, Tinted, smooth},
 };
 
 #[derive(Component)]
@@ -25,6 +26,10 @@ pub struct Bug {
     pub offset: f32,
     /// Remaining slow time and strength.
     pub slow: (f32, f32),
+    /// The same for barricades, which one it is, and how high it has climbed on it.
+    pub snag: (f32, f32),
+    pub caught: Option<Entity>,
+    climb: f32,
     /// Heal or spawn cooldown, by kind.
     special: f32,
     gait: f32,
@@ -47,6 +52,9 @@ impl Bug {
             dist,
             offset: if d.radius > 1.0 { offset * 0.25 } else { offset },
             slow: (0.0, 0.0),
+            snag: (0.0, 0.0),
+            caught: None,
+            climb: 0.0,
             special: 2.0,
             gait: offset * 9.0,
             age: 0.0,
@@ -60,8 +68,23 @@ impl Bug {
         if self.kind != BugKind::Sexton {
             return at.xz().distance(p.xz());
         }
+        self.stretch(field, self.dist - WORM_LEN, self.dist, p)
+    }
+    /// The same, but only counting what is above ground. Infinite if nothing is.
+    pub fn reach_open(&self, field: &Field, at: Vec3, p: Vec3) -> f32 {
+        if self.kind != BugKind::Sexton {
+            return at.xz().distance(p.xz());
+        }
+        exposed(&field.open[self.lane], self.dist - WORM_LEN, self.dist).map_or(f32::MAX, |(a, b)| self.stretch(field, a, b, p))
+    }
+    fn stretch(&self, field: &Field, a: f32, b: f32, p: Vec3) -> f32 {
         let lane = &field.lanes[self.lane];
-        (0..=8).map(|k| lane.sample_past(self.dist - WORM_LEN * k as f32 / 8.0).0.xz().distance(p.xz())).fold(f32::MAX, f32::min)
+        (0..=8).map(|k| lane.sample_past(a + (b - a) * k as f32 / 8.0).0.xz().distance(p.xz())).fold(f32::MAX, f32::min)
+    }
+    /// What cold and wire leave of its speed.
+    pub fn pace(&self) -> f32 {
+        let left = |(time, strength): (f32, f32)| if time > 0.0 { 1.0 - strength } else { 1.0 };
+        (left(self.slow) * left(self.snag)).max(MIN_PACE)
     }
     pub fn def(&self) -> &'static BugDef {
         self.kind.def()
@@ -110,27 +133,28 @@ fn exposed(open: &[(f32, f32)], tail: f32, head: f32) -> Option<(f32, f32)> {
 
 /// Where the middle of the body runs. The curve is fixed in the ground and the worm slides along
 /// it, so that it arches out of one hole and dives head first into the next.
-fn worm_spine(lane: &Lane, open: &[(f32, f32)], d: f32, sway: f32) -> Vec3 {
-    let (p, dir) = lane.sample_past(d);
+fn worm_spine(field: &Field, lane: usize, d: f32, sway: f32) -> Vec3 {
+    let (p, dir) = field.floor(lane, d);
+    let open = &field.open[lane];
     let s = openness(open, d);
     let up = smooth(-1.4, 1.0, s);
     let arch = 1.15 * (-((s - 1.1) / 1.1).powi(2)).exp();
     let side = Vec3::new(-dir.z, 0.0, dir.x) * ((d * 0.8 + sway * 5.0).sin() * 0.26 * up);
-    p + side + Vec3::Y * (-PATH_DEPTH + 0.52 * up - 2.0 * (1.0 - up) + arch)
+    p + side + Vec3::Y * (0.52 * up - 2.0 * (1.0 - up) + arch)
 }
 
 /// Bends the body along the road and pushes up the earth above it.
 pub fn animate_worms(time: Res<Time>, field: Res<Field>, worms: Query<(&Bug, &Rig, &Transform)>, mut parts: Query<&mut Transform, Without<Bug>>) {
     let t = time.elapsed_secs();
     for (b, rig, root) in worms.iter().filter(|(b, ..)| b.kind == BugKind::Sexton) {
-        let (lane, open) = (&field.lanes[b.lane], &field.open[b.lane]);
+        let open = &field.open[b.lane];
         let back = root.compute_affine().inverse();
         let turn = root.rotation.inverse();
         let step = WORM_LEN / rig.chain.len().max(2) as f32;
         for (k, e) in rig.chain.iter().enumerate() {
             let Ok(mut j) = parts.get_mut(*e) else { continue };
             let d = b.dist - (k as f32 + 0.5) * step;
-            let (a, c) = (worm_spine(lane, open, d - 0.2, b.offset), worm_spine(lane, open, d + 0.2, b.offset));
+            let (a, c) = (worm_spine(&field, b.lane, d - 0.2, b.offset), worm_spine(&field, b.lane, d + 0.2, b.offset));
             j.translation = back.transform_point3((a + c) * 0.5);
             // It screws itself forward a little.
             let roll = Quat::from_rotation_z((b.gait * 0.55 - k as f32 * 0.5).sin() * 0.16);
@@ -142,10 +166,10 @@ pub fn animate_worms(time: Res<Time>, field: Res<Field>, worms: Query<(&Bug, &Ri
         for (k, e) in rig.mounds.iter().enumerate() {
             let Ok(mut j) = parts.get_mut(*e) else { continue };
             let d = b.dist - 0.4 - k as f32 * 1.6;
-            let (p, dir) = lane.sample_past(d);
+            let (p, dir) = field.floor(b.lane, d);
             let deep = smooth(0.2, -1.4, openness(open, d)) * smooth(0.0, 2.0, b.dist);
             let heave = 1.0 + 0.10 * (t * 9.0 + k as f32 * 2.0).sin();
-            j.translation = back.transform_point3(p - Vec3::Y * (PATH_DEPTH + 0.05));
+            j.translation = back.transform_point3(p - Vec3::Y * 0.05);
             j.rotation = turn * Transform::default().looking_to(dir, Vec3::Y).rotation * Quat::from_rotation_y(k as f32 * 1.9);
             j.scale = Vec3::new(1.0, 1.25 * heave, 1.0) * (1.0 - 0.15 * k as f32) * deep.max(0.001);
         }
@@ -161,7 +185,7 @@ pub fn worm_signs(time: Res<Time>, field: Res<Field>, worms: Query<&Bug>, mut ri
     let mut rng = rand::rng();
     for b in worms.iter().filter(|b| b.kind == BugKind::Sexton) {
         let (lane, open) = (&field.lanes[b.lane], &field.open[b.lane]);
-        let ground = |d: f32| lane.sample_past(d).0 - Vec3::Y * PATH_DEPTH;
+        let ground = |d: f32| field.floor(b.lane, d).0;
         let moved = b.vel.length() * dt;
         for &(a, z) in open {
             // The head breaks the surface.
@@ -217,10 +241,10 @@ pub fn move_bugs(
     }
     for (e, mut b, mut t) in &mut bugs {
         let d = b.def();
-        let slow = if b.slow.0 > 0.0 { b.slow.1 } else { 0.0 };
+        let v = d.speed * b.pace();
         b.slow.0 -= dt;
+        b.snag.0 -= dt;
         b.age += dt;
-        let v = d.speed * (1.0 - slow);
         b.dist += v * dt;
         b.gait += v * dt * 5.2 / d.scale.max(d.radius);
         let path = if d.flying { &field.air[b.lane] } else { &field.lanes[b.lane] };
@@ -230,16 +254,19 @@ pub fn move_bugs(
         let side = Vec3::new(-dir.z, 0.0, dir.x);
         // Climb out of the burrow, then settle onto the road.
         let rise = (b.age * 1.4).min(1.0);
-        let y = if d.flying { 2.7 + (b.age * 1.9 + b.offset * 7.0).sin() * 0.22 } else { -PATH_DEPTH - (1.0 - rise) * d.height * 0.8 };
-        t.translation = p + side * b.offset + Vec3::Y * y;
+        let y = if d.flying { 2.7 + (b.age * 1.9 + b.offset * 7.0).sin() * 0.22 } else { field.road_level(p) - (1.0 - rise) * d.height * 0.8 };
+        // Over the barricade, not through it.
+        let up = if b.caught.is_some() { 0.42 } else { 0.0 };
+        b.climb += (up - b.climb) * (1.0 - (-dt * 5.0).exp());
+        t.translation = p + side * b.offset + Vec3::Y * (y + b.climb);
         let mut dir = dir;
         if b.kind == BugKind::Sexton {
             // Stand where the body shows, so that weapons, bars and stains go there; or at its middle.
             let seen = exposed(&field.open[b.lane], b.dist - WORM_LEN, b.dist);
             b.under = seen.is_none();
             let mid = seen.map_or(b.dist - WORM_LEN * 0.5, |(a, z)| (a + z) * 0.5);
-            let (p, heading) = path.sample_past(mid);
-            t.translation = p - Vec3::Y * PATH_DEPTH;
+            let (p, heading) = field.floor(b.lane, mid);
+            t.translation = p;
             dir = heading;
         }
         let want = Transform::default().looking_to(dir, Vec3::Y).rotation;
@@ -348,14 +375,14 @@ pub fn reap(mut commands: Commands, field: Res<Field>, models: Res<Models>, mut 
     }
 }
 
-pub fn dying(time: Res<Time>, mut commands: Commands, mut q: Query<(Entity, &mut Dying, &mut Transform)>) {
+pub fn dying(time: Res<Time>, relief: Res<Relief>, mut commands: Commands, mut q: Query<(Entity, &mut Dying, &mut Transform)>) {
     let dt = time.delta_secs();
     for (e, mut d, mut t) in &mut q {
         d.t += dt;
         let k = (d.t / 0.35).min(1.0);
         if d.fall > 0.0 {
             d.fall += dt * 14.0;
-            t.translation.y = (t.translation.y - d.fall * dt).max(-0.1);
+            t.translation.y = (t.translation.y - d.fall * dt).max(relief.ground(t.translation) + 0.1);
             t.rotate_y(dt * d.roll * 3.0);
         } else if k < 1.0 {
             t.rotate_local_z(d.roll * dt / 0.35 * 0.55);

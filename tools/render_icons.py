@@ -126,7 +126,7 @@ def icon(name, path, turn, size):
     bm.build(name)
     objs = list(bpy.data.objects)
     for o in objs:
-        if o.name.startswith(("lvl2", "lvl3")):
+        if o.name.startswith(("lvl2", "lvl3", "footing")):
             o.hide_render = True
     if name == "sexton":
         rear_up(objs)

@@ -341,7 +341,29 @@ def underground():
     return s
 
 
-GROUPS = {"effects": effects, "underground": underground}
+def wire():
+    """Something heavy leans into barbed wire: strands ring, twang and scrape past one another."""
+    global rng
+    rng = np.random.default_rng(67)
+    out = []
+    for _ in range(3):
+        d = 0.9
+        x = grit(d, 46, 2200, 7200, 1.3) * 0.7
+        for _ in range(9):
+            f = rng.uniform(420, 1900)
+            n = rng.uniform(0.18, 0.5)
+            # A plucked strand bends down a little as it goes slack.
+            bend = f * (1 + 0.05 * np.exp(-T(n) * 22))
+            ph = 2 * np.pi * np.cumsum(bend) / SR
+            strand = (np.sin(ph) + 0.6 * np.sin(2.76 * ph) + 0.35 * np.sin(5.4 * ph)) * env(n, 0.002, 9.0)
+            x = mix(x, at(strand * rng.uniform(0.08, 0.22), rng.uniform(0, 0.38)))
+        scrape = bp(noise(0.55), 1500, 5200) * (0.3 + 0.7 * np.repeat(rng.random(22), int(SR * 0.55) // 22 + 1)[: int(SR * 0.55)]) * env(0.55, 0.03, 4.0)
+        thud = lp(noise(0.2), 200) * env(0.2, 0.002, 20) * 2.2
+        out.append(outdoors(mix(x, scrape * 0.5, thud), 0.9, 0.22, 3))
+    return {"wire": out}
+
+
+GROUPS = {"effects": effects, "underground": underground, "wire": wire}
 
 # Lows, mids, highs and saturation where the usual mix does not fit.
 COLOUR = {
@@ -351,6 +373,7 @@ COLOUR = {
     "build": (0.35, 1.7, 2.0, 1.8), "upgrade": (0.4, 1.3, 1.3, 1.5), "sell": (0.5, 1.3, 1.3, 1.4), "click": (1, 1, 1, 1.0, 1), "deny": (1, 1, 1, 1.0, 1),
     "cryo": (0.7, 1, 0.8, 1.0), "choir": (1, 1, 1, 1.0), "horn": (0.8, 1.2, 1.6, 1.5), "waveclear": (0.7, 1.1, 1.3, 1.4), "victory": (0.8, 1.1, 1.3, 1.4), "defeat": (0.7, 1.2, 1.6, 1.5),
     "breach": (0.55, 1.8, 2.4, 2.4, 0.22), "dig": (0.7, 1.6, 1.4, 1.4, 0.5), "mine": (0.5, 2.0, 3.0, 2.8, 0.16),
+    "wire": (0.5, 1.3, 1.6, 1.4, 0.5),
 }
 
 
@@ -509,3 +532,4 @@ if __name__ == "__main__":
     save("music_battle", music_battle(), out, 0.85)
     save("music_menu", music_menu(), out, 0.8)
     save_group("underground", out)
+    save_group("wire", out)

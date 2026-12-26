@@ -34,6 +34,7 @@ pub enum TowerKind {
     Lance,
     Skyhook,
     Minefield,
+    Barricade,
 }
 
 pub struct TowerDef {
@@ -54,7 +55,7 @@ pub struct TowerDef {
     pub ground: bool,
 }
 
-pub const TOWERS: [TowerDef; 8] = [
+pub const TOWERS: [TowerDef; 9] = [
     TowerDef {
         kind: TowerKind::Muster,
         name: "Muster Post",
@@ -176,7 +177,38 @@ pub const TOWERS: [TowerDef; 8] = [
         air: false,
         ground: true,
     },
+    // Hurts nobody. `SNAG` says how much it slows whom.
+    TowerDef {
+        kind: TowerKind::Barricade,
+        name: "Barricade",
+        model: "tower_barricade",
+        blurb: "Goes on the road and slows whatever climbs over it. Steel holds Bulwarks too, concrete even a Cathedral. A Sexton digs under the yellow squares.",
+        cost: [70, 80, 120],
+        damage: [0.0; 3],
+        rate: [0.0; 3],
+        range: [1.3, 1.45, 1.6],
+        min_range: 0.0,
+        splash: 0.0,
+        pierce: 0.0,
+        air: false,
+        ground: true,
+    },
 ];
+
+/// Fraction of speed a Barricade takes away, by level: from most creatures, a Bulwark, a Cathedral.
+pub const SNAG: [[f32; 3]; 3] = [[0.50, 0.0, 0.0], [0.60, 0.40, 0.0], [0.70, 0.60, 0.50]];
+/// They drag the wire along for this many seconds.
+pub const SNAG_TIME: f32 = 0.6;
+/// However much cold and wire come together, everyone keeps this share of their speed.
+pub const MIN_PACE: f32 = 0.2;
+
+pub fn snag(level: usize, k: BugKind) -> f32 {
+    SNAG[level][match k {
+        BugKind::Bulwark => 1,
+        BugKind::Cathedral => 2,
+        _ => 0,
+    }]
+}
 
 /// Mines a Minefield holds, by level. The model has places for six.
 pub const MINES: [usize; 3] = [3, 4, 6];
@@ -189,6 +221,14 @@ pub const SELL_REFUND: f32 = 0.7;
 impl TowerKind {
     pub fn def(self) -> &'static TowerDef {
         TOWERS.iter().find(|t| t.kind == self).unwrap()
+    }
+    /// Mines and barricades lie on the road. Everything else stands beside it.
+    pub fn on_road(self) -> bool {
+        matches!(self, Self::Minefield | Self::Barricade)
+    }
+    /// Whether it picks its targets.
+    pub fn aims(self) -> bool {
+        !self.on_road()
     }
 }
 
@@ -416,6 +456,52 @@ fn parse_wave(s: &str) -> Wave {
         .collect()
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Soil {
+    Sand,
+    Ice,
+    Slabs,
+}
+
+/// Something that fills a basin.
+pub struct Pool {
+    pub color: Color,
+    pub glow: LinearRgba,
+    pub rough: f32,
+    /// Pale cracks, as on a frozen lake.
+    pub cracked: bool,
+}
+
+/// A model, how often it is chosen, and its smallest and largest size.
+pub type Scatter = (&'static str, u32, f32, f32);
+
+/// The lie of the land. All of it is scenery: ranges and speeds never depend on height.
+pub struct Land {
+    /// Height of the hills away from the road.
+    pub hills: f32,
+    /// Small waves in the ground: height and spacing.
+    pub ripples: (f32, f32),
+    /// Beyond the field: height of the mountains, and of the steps they are cut into (0 for smooth slopes).
+    pub peaks: f32,
+    pub terrace: f32,
+    pub soil: Soil,
+    /// Layers of rock in every cliff, from the bottom up.
+    pub strata: [Color; 5],
+    /// Roughness of the cliffs.
+    pub sheen: f32,
+    pub mesas: usize,
+    pub basins: usize,
+    pub pool: Option<Pool>,
+    /// Small things that are cleared away when you build, boulders that are not, and giants beyond the field.
+    pub scrub: &'static [Scatter],
+    pub boulders: &'static [Scatter],
+    pub giants: &'static [Scatter],
+    /// One or two sights near the edge of the field: model, x, z, turn, size.
+    pub sights: &'static [(&'static str, f32, f32, f32, f32)],
+    /// What drifts through the air: colour, size, wind.
+    pub motes: (LinearRgba, f32, Vec3),
+}
+
 pub struct MapDef {
     pub name: &'static str,
     pub place: &'static str,
@@ -433,6 +519,7 @@ pub struct MapDef {
     pub sky: [Color; 3],
     pub fog: Color,
     pub hp_scale: f32,
+    pub land: Land,
     pub waves: &'static [&'static str],
 }
 
@@ -446,7 +533,7 @@ pub const MAPS: [MapDef; 3] = [
     MapDef {
         name: "Ochre Flats",
         place: "Outer Farmstead 9",
-        brief: "One road in. The land is flat, the crops are dead and the lighthouse is, for reasons of budget, inland.",
+        brief: "One road in. The survey calls the land flat, the crops are dead and the lighthouse is, for reasons of budget, inland.",
         lanes: &[&[(-1, 3), (6, 3), (6, 11), (12, 11), (12, 4), (18, 4), (18, 10), (23, 10)]],
         start_ore: 280,
         seed: 11,
@@ -460,6 +547,23 @@ pub const MAPS: [MapDef; 3] = [
         sky: [Color::srgb(0.55, 0.62, 0.78), Color::srgb(0.86, 0.66, 0.48), Color::srgb(0.34, 0.22, 0.15)],
         fog: Color::srgb(0.78, 0.62, 0.48),
         hp_scale: 1.55,
+        land: Land {
+            hills: 1.25,
+            ripples: (0.035, 1.05),
+            peaks: 11.0,
+            terrace: 1.7,
+            soil: Soil::Sand,
+            strata: [Color::srgb(0.36, 0.17, 0.12), Color::srgb(0.62, 0.30, 0.18), Color::srgb(0.47, 0.22, 0.15), Color::srgb(0.76, 0.46, 0.28), Color::srgb(0.66, 0.36, 0.22)],
+            sheen: 0.95,
+            mesas: 3,
+            basins: 2,
+            pool: None,
+            scrub: &[("prop_fan", 60, 0.5, 0.95), ("prop_bulb", 14, 0.5, 0.9), ("prop_fence", 9, 0.7, 0.85), ("prop_rock_a", 10, 0.25, 0.45)],
+            boulders: &[("prop_rock_a", 50, 0.85, 1.1), ("prop_crystal", 25, 0.85, 1.1), ("prop_rock_b", 25, 0.6, 0.8)],
+            giants: &[("prop_arch", 12, 1.4, 2.8), ("prop_rock_b", 28, 1.0, 2.4), ("prop_rock_a", 22, 1.0, 2.2), ("prop_crystal", 10, 1.0, 1.8), ("prop_fan", 22, 0.8, 1.6), ("prop_bulb", 6, 0.9, 1.5)],
+            sights: &[("prop_lander", -9.0, -21.5, 2.1, 1.7), ("prop_windpump", 14.5, -19.0, 0.5, 1.35), ("prop_ribs", -21.0, 18.5, 1.2, 1.15), ("prop_fence", 10.0, -17.8, 0.1, 1.2), ("prop_fence", 18.6, -18.0, 3.0, 1.2)],
+            motes: (LinearRgba::new(1.0, 0.72, 0.42, 1.0), 0.05, Vec3::new(2.6, 0.05, 0.5)),
+        },
         waves: &[
             "nib*8@0.9",
             "nib*14@0.6",
@@ -495,6 +599,23 @@ pub const MAPS: [MapDef; 3] = [
         sky: [Color::srgb(0.36, 0.50, 0.78), Color::srgb(0.68, 0.76, 0.90), Color::srgb(0.32, 0.38, 0.48)],
         fog: Color::srgb(0.60, 0.70, 0.84),
         hp_scale: 1.42,
+        land: Land {
+            hills: 1.0,
+            ripples: (0.030, 1.7),
+            peaks: 15.0,
+            terrace: 0.0,
+            soil: Soil::Ice,
+            strata: [Color::srgb(0.16, 0.30, 0.46), Color::srgb(0.32, 0.55, 0.74), Color::srgb(0.24, 0.43, 0.62), Color::srgb(0.52, 0.74, 0.88), Color::srgb(0.70, 0.84, 0.94)],
+            sheen: 0.34,
+            mesas: 2,
+            basins: 3,
+            pool: Some(Pool { color: Color::srgb(0.42, 0.68, 0.84), glow: LinearRgba::new(0.0, 0.02, 0.04, 1.0), rough: 0.10, cracked: true }),
+            scrub: &[("prop_fan", 45, 0.45, 0.8), ("prop_spire", 18, 0.22, 0.40), ("prop_rock_a", 20, 0.25, 0.5)],
+            boulders: &[("prop_spire", 45, 0.55, 0.8), ("prop_rock_a", 35, 0.85, 1.1), ("prop_crystal", 20, 0.85, 1.1)],
+            giants: &[("prop_spire", 44, 1.1, 3.0), ("prop_rock_b", 24, 1.0, 2.4), ("prop_crystal", 12, 1.0, 2.0), ("prop_rock_a", 14, 1.0, 2.2), ("prop_fan", 6, 0.8, 1.4)],
+            sights: &[("prop_lander", -9.0, -21.5, 2.1, 1.7), ("prop_mast", 9.0, -18.6, 0.6, 1.5), ("prop_ribs", 19.0, 19.0, 2.0, 1.1)],
+            motes: (LinearRgba::new(1.5, 1.7, 2.0, 1.0), 0.055, Vec3::new(0.9, -0.75, 0.3)),
+        },
         waves: &[
             "nib*8@0.8 nib*8@0.8+4/1",
             "drudge*5@1.5 nib*10@0.6+2/1",
@@ -532,6 +653,23 @@ pub const MAPS: [MapDef; 3] = [
         sky: [Color::srgb(0.30, 0.20, 0.52), Color::srgb(0.48, 0.28, 0.58), Color::srgb(0.16, 0.10, 0.20)],
         fog: Color::srgb(0.22, 0.14, 0.32),
         hp_scale: 1.2,
+        land: Land {
+            hills: 1.35,
+            ripples: (0.05, 1.4),
+            peaks: 13.0,
+            terrace: 1.2,
+            soil: Soil::Slabs,
+            strata: [Color::srgb(0.10, 0.07, 0.15), Color::srgb(0.24, 0.18, 0.34), Color::srgb(0.15, 0.11, 0.22), Color::srgb(0.32, 0.25, 0.44), Color::srgb(0.21, 0.16, 0.30)],
+            sheen: 0.60,
+            mesas: 3,
+            basins: 3,
+            pool: Some(Pool { color: Color::srgb(0.13, 0.04, 0.17), glow: LinearRgba::new(1.5, 0.10, 2.1, 1.0), rough: 0.45, cracked: false }),
+            scrub: &[("prop_fan", 30, 0.45, 0.85), ("prop_bulb", 20, 0.5, 0.95), ("prop_shroom", 28, 0.22, 0.45), ("prop_rock_a", 10, 0.25, 0.45)],
+            boulders: &[("prop_shroom", 40, 0.65, 0.9), ("prop_columns", 35, 0.55, 0.7), ("prop_crystal", 25, 0.85, 1.1)],
+            giants: &[("prop_columns", 32, 1.2, 2.8), ("prop_shroom", 30, 1.2, 2.9), ("prop_crystal", 16, 1.0, 2.2), ("prop_arch", 8, 1.4, 2.6), ("prop_rock_b", 14, 1.0, 2.2)],
+            sights: &[("prop_ribs", -10.0, -20.5, 1.9, 1.5), ("prop_shroom", 8.0, -19.5, 0.3, 2.3), ("prop_columns", 24.0, -18.0, 0.0, 2.2)],
+            motes: (LinearRgba::new(2.6, 0.7, 3.6, 1.0), 0.05, Vec3::new(0.25, 0.35, 0.12)),
+        },
         waves: &[
             "nib*12@0.6 nib*12@0.6+3/1",
             "drudge*8@1.1 drudge*6@1.3+3/1",
@@ -671,7 +809,11 @@ mod tests {
     fn upgrades_always_improve() {
         for t in &TOWERS {
             for l in 0..2 {
-                assert!(t.damage[l + 1] * t.rate[l + 1] > t.damage[l] * t.rate[l]);
+                if t.kind == TowerKind::Barricade {
+                    assert!((0..3).all(|w| SNAG[l + 1][w] >= SNAG[l][w]) && SNAG[l + 1][0] > SNAG[l][0]);
+                } else {
+                    assert!(t.damage[l + 1] * t.rate[l + 1] > t.damage[l] * t.rate[l]);
+                }
                 assert!(t.range[l + 1] > t.range[l]);
             }
         }
@@ -691,19 +833,27 @@ mod guide {
 
     #[test]
     fn towers() {
-        let use_for = ["the first waves, ground and air", "nibs, veils, everyday work", "crowds on the ground, not flyers", "slowing, ground and air", "tight groups", "Bulwarks, Cathedrals, long straight roads", "veils: 2.5 times the damage to flyers", "Sextons, and anything else on foot"];
+        let use_for = ["the first waves, ground and air", "nibs, veils, everyday work", "crowds on the ground, not flyers", "slowing, ground and air", "tight groups", "Bulwarks, Cathedrals, long straight roads", "veils: 2.5 times the damage to flyers", "Sextons, and anything else on foot", "holding creatures where your guns reach them"];
         let three = |f: &dyn Fn(usize) -> f32| [0, 1, 2].map(|l| format!("{:.0}", f(l))).join(" / ");
         let rows = TOWERS.iter().zip(use_for).map(|(d, u)| {
             let shots = crate::ui::volley(d.kind);
+            let damage = if d.kind == TowerKind::Barricade { "none".into() } else { three(&|l| d.damage[l] * d.rate[l] * shots) };
             format!(
                 "        <tr><th>{}</th><td>{}</td><td>{}</td><td>{}</td><td class=\"wide\">{u}</td></tr>",
-                d.name, three(&|l| d.cost[l] as f32), three(&|l| d.damage[l] * d.rate[l] * shots), three(&|l| d.range[l] * 4.0)
+                d.name, three(&|l| d.cost[l] as f32), damage, three(&|l| d.range[l] * 4.0)
             )
         });
         check("pages/guide.html", rows.collect());
         let last = |v: [String; 3]| format!("{}, {} or {}", v[0], v[1], v[2]);
         let supply = TowerKind::Minefield.def().rate.map(|r| format!("{:.1}", 1.0 / r));
         check("pages/guide.html", vec![format!("It holds {} mines", last(MINES.map(|m| m.to_string()))), format!("a new mine every {} seconds", last(supply))]);
+        let built = ["1, barbed wire", "2, steel hedgehogs", "3, concrete teeth"];
+        let slows = SNAG.iter().zip(built).map(|(s, b)| {
+            let cells = s.map(|v| if v > 0.0 { format!("<td>{:.0}%</td>", v * 100.0) } else { "<td>not at all</td>".into() });
+            format!("        <tr><th>{b}</th>{}</tr>", cells.concat())
+        });
+        check("pages/guide.html", slows.collect());
+        check("pages/guide.html", vec![format!("never drops below {:.0}% of its usual speed", MIN_PACE * 100.0)]);
         check("pages/index.html", TOWERS.iter().map(|d| format!("<h3>{}</h3>\n          <p class=\"cost\">{} ore</p>", d.name, d.cost[0])).collect());
     }
 

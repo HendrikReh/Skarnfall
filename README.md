@@ -5,14 +5,14 @@
 A 3D tower defence game for Apple silicon Macs, written in Rust with [Bevy](https://bevy.org) 0.20.
 
 The Skarn grow crystal ore on their backs and cannot leave a light alone. You run the garrison around a lighthouse, on
-whatever budget the Compact had left over. Eight towers, eight kinds of creature, three maps with 41 waves, and endless
+whatever budget the Compact had left over. Nine towers, eight kinds of creature, three maps with 41 waves, and endless
 waves after that.
 
 ![The Undercroft: a Cathedral, a huge creature with glowing crystals, walks towards the towers](docs/screenshots/undercroft.png)
 
 | Ochre Flats | Pale Shelf |
 | --- | --- |
-| ![One road across an orange plain; a Sexton, a huge worm, crawls towards the towers](docs/screenshots/ochre-flats.png) | ![Two roads across a blue ice field, with three Sextons on one and two armoured Bulwarks on the other](docs/screenshots/pale-shelf.png) |
+| ![One road between layered cliffs in an orange desert; a Sexton, a huge worm, crawls behind an armoured Bulwark](docs/screenshots/ochre-flats.png) | ![Two roads across a blue ice field, with Sextons diving and surfacing on one and two armoured Bulwarks on the other](docs/screenshots/pale-shelf.png) |
 | **Menu** | **Tower panel** |
 | ![Main menu with three maps, difficulty, volume and an overview of the creatures](docs/screenshots/menu.png) | ![A selected tower with its range, damage, target, upgrade and selling price](docs/screenshots/tower-panel.png) |
 
@@ -41,7 +41,7 @@ Developed and tested on macOS 27.3 with an M4 Pro.
 
 | Input | Does |
 | --- | --- |
-| 1 to 8, or the build bar | Choose a tower; click to place it, Shift-click to place several. Minefields go on the road, everything else beside it |
+| 1 to 9, or the build bar | Choose a tower; click to place it, Shift-click to place several. Minefields and Barricades go on the road, everything else beside it |
 | Click a tower | Select it: U upgrades, T changes the target, X sells |
 | Q | Skyfire, a strike from orbit that you aim |
 | E | Overclock, every tower fires faster for 9 seconds |
@@ -59,7 +59,8 @@ Progress is saved in `~/Library/Application Support/Skarnfall/progress.txt`.
 | --- | --- |
 | `src/data.rs` | Every tower, creature, map, wave and joke. Waves are written like `nib*12@0.5+3/1`: 12 nibs, 0.5 s apart, after 3 s, on the second road (roads count from 0) |
 | `src/combat.rs`, `src/bugs.rs` | Weapons and creatures |
-| `src/world.rs` | Terrain, scenery, light, camera |
+| `src/land.rs` | Hills, cliffs, table mountains, basins and what drifts through the air |
+| `src/world.rs` | Roads, scenery, light, camera |
 | `src/ui.rs` | Menu and controls on screen |
 | `src/dev.rs` | Test bot, screenshots and films |
 | `tools/build_models.py` | Models |

@@ -6,11 +6,13 @@ use bevy::{
     input_focus::InputFocus,
     picking::hover::Hovered,
     prelude::*,
+    render::renderer::RenderAdapterInfo,
     ui::Pressed,
     ui_widgets::{Activate, Button},
 };
 
 use crate::{
+    about,
     audio::{Sfx, Sound},
     build::Selection,
     combat::{Aim, Tower},
@@ -139,6 +141,7 @@ fn spoken(a: Action) -> String {
         Action::Menu => "Main menu".into(),
         Action::Retry => "Restart map".into(),
         Action::Quit => "Quit".into(),
+        Action::About(open) => if open { "About Skarnfall" } else { "Close" }.into(),
         Action::SetDifficulty(d) => format!("Difficulty {}", d.name()),
         Action::Pick(k) => format!("Build {}, {} ore", k.def().name, k.def().cost[0]),
         Action::Upgrade(_) => "Upgrade tower".into(),
@@ -167,7 +170,7 @@ fn wide(p: &mut ChildSpawnerCommands, label: &str, a: Action, main: bool) {
 }
 fn stepper(p: &mut ChildSpawnerCommands, label: &str, value: i8, act: fn(i8) -> Action) {
     p.spawn(row(8.0)).with_children(|p| {
-        p.spawn((Node { width: px(62), ..default() },)).with_child(text(label, body(14.0), MUTED));
+        p.spawn((Node { width: px(50), ..default() },)).with_child(text(label, body(14.0), MUTED));
         for (s, d) in [("−", -1i8), ("+", 1)] {
             if d == 1 {
                 p.spawn(row(3.0)).with_children(|p| {
@@ -197,7 +200,7 @@ fn stars(p: &mut ChildSpawnerCommands, n: u8, size: f32) {
 // ---------------------------------------------------------------- build / rebuild
 
 #[allow(clippy::too_many_arguments)]
-pub fn rebuild(mut msgs: MessageReader<RebuildUi>, mut commands: Commands, old: Query<Entity, With<UiRoot>>, run: Res<Run>, save: Res<Save>, server: Res<AssetServer>) {
+pub fn rebuild(mut msgs: MessageReader<RebuildUi>, mut commands: Commands, old: Query<Entity, With<UiRoot>>, run: Res<Run>, save: Res<Save>, server: Res<AssetServer>, graphics: Option<Res<RenderAdapterInfo>>) {
     if msgs.is_empty() {
         return;
     }
@@ -209,6 +212,9 @@ pub fn rebuild(mut msgs: MessageReader<RebuildUi>, mut commands: Commands, old: 
     root.with_children(|p| {
         if run.demo {
             menu(p, &save, &server);
+            if run.about {
+                about_dialog(p, graphics.as_deref());
+            }
         } else {
             hud(p, &run, &server);
             if run.over() {
@@ -273,7 +279,7 @@ fn menu(p: &mut ChildSpawnerCommands, save: &Save, server: &AssetServer) {
                 }
             }
         });
-        p.spawn((Pickable::IGNORE, Node { align_items: AlignItems::FlexEnd, justify_content: JustifyContent::SpaceBetween, width: percent(100), ..row(24.0) })).with_children(|p| {
+        p.spawn((Pickable::IGNORE, Node { align_items: AlignItems::FlexEnd, justify_content: JustifyContent::SpaceBetween, width: percent(100), ..row(18.0) })).with_children(|p| {
             p.spawn(col(8.0)).with_children(|p| {
                 p.spawn(text("Difficulty", body(14.0), MUTED));
                 p.spawn(row(6.0)).with_children(|p| {
@@ -288,7 +294,11 @@ fn menu(p: &mut ChildSpawnerCommands, save: &Save, server: &AssetServer) {
                 stepper(p, "Music", save.music, Action::Music);
                 stepper(p, "Effects", save.effects, Action::Effects);
             });
-            p.spawn(button(Action::Quit, Node { padding: pad(18.0, 8.0), ..default() }, INK_2, INK_3)).with_child(text("Quit", bold(15.0), CREAM));
+            p.spawn(col(6.0)).with_children(|p| {
+                for (a, label) in [(Action::About(true), "About"), (Action::Quit, "Quit")] {
+                    p.spawn(button(a, Node { padding: pad(12.0, 5.0), ..default() }, INK_2, INK_3)).with_child(text(label, bold(15.0), CREAM));
+                }
+            });
         });
     });
     // Field guide along the right edge.
@@ -404,7 +414,31 @@ fn overlay(p: &mut ChildSpawnerCommands, f: impl FnOnce(&mut ChildSpawnerCommand
         BackgroundColor(Color::srgba(0.02, 0.03, 0.035, 0.62)),
     ))
     .with_children(|p| {
-        p.spawn(panel(Node { padding: pad(44.0, 34.0), width: px(620), ..col(18.0) })).with_children(f);
+        // Solid, because the menu behind it has text of its own.
+        p.spawn(panel(Node { padding: pad(44.0, 34.0), width: px(620), ..col(18.0) })).insert(BackgroundColor(INK.with_alpha(1.0))).with_children(f);
+    });
+}
+
+fn about_dialog(p: &mut ChildSpawnerCommands, graphics: Option<&RenderAdapterInfo>) {
+    overlay(p, |p| {
+        p.spawn(col(2.0)).with_children(|p| {
+            p.spawn(text("SKARNFALL", head(72.0), CREAM));
+            p.spawn(text(format!("Version {}", about::VERSION), bold(17.0), GOLD)).insert(Node { margin: UiRect::top(px(-14)), ..default() });
+            p.spawn(text(about::TAGLINE, body(17.0), CREAM));
+        });
+        p.spawn(col(5.0)).with_children(|p| {
+            for (k, v) in about::facts(graphics) {
+                p.spawn(row(10.0)).with_children(|p| {
+                    p.spawn(Node { width: px(104), flex_shrink: 0.0, ..default() }).with_child(text(k, body(14.0), MUTED));
+                    p.spawn(text(v, bold(14.0), CREAM));
+                });
+            }
+        });
+        p.spawn(col(2.0)).with_children(|p| {
+            p.spawn(text(about::COPYRIGHT, bold(14.0), CREAM));
+            p.spawn(text(about::THANKS, body(13.0), MUTED));
+        });
+        p.spawn(row(10.0)).with_children(|p| wide(p, "Close", Action::About(false), true));
     });
 }
 
@@ -453,7 +487,7 @@ fn pause(p: &mut ChildSpawnerCommands, save: &Save) {
         p.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::FlexStart, ..row(30.0) }).with_children(|p| {
             p.spawn(col(5.0)).with_children(|p| {
                 for (k, d) in [
-                    ("1 to 8", "choose a tower"),
+                    ("1 to 9", "choose a tower"),
                     ("Click / Shift-click", "build one / build several"),
                     ("U, T, X", "upgrade, change target, sell"),
                     ("Q, E", "Skyfire, Overclock"),
@@ -580,7 +614,10 @@ pub fn live_text(
                 }
             }
             Live::TowerStats => match *selection {
-                Selection::Tower(e) => towers.get(e).map_or(String::new(), |t| format!("{} {}, {} damage dealt", t.kills, if t.kills == 1 { "kill" } else { "kills" }, t.dealt as u32)),
+                Selection::Tower(e) => towers.get(e).map_or(String::new(), |t| match t.kind {
+                    TowerKind::Barricade => format!("{} {} held back", t.held, if t.held == 1 { "creature" } else { "creatures" }),
+                    _ => format!("{} {}, {} damage dealt", t.kills, if t.kills == 1 { "kill" } else { "kills" }, t.dealt as u32),
+                }),
                 _ => String::new(),
             },
             Live::Bulletin if worms && !run.over() && !towers.iter().any(|t| t.kind == TowerKind::Minefield) => {
@@ -645,7 +682,9 @@ pub fn forecast(mut run: ResMut<Run>, server: Res<AssetServer>, mut commands: Co
     });
 }
 
+/// One line of a tower's figures. An upgrade that leaves a figure as it was does not announce it.
 fn stat(p: &mut ChildSpawnerCommands, k: &str, v: String, next: Option<String>) {
+    let next = next.filter(|n| *n != v);
     p.spawn((Pickable::IGNORE, Node { justify_content: JustifyContent::SpaceBetween, width: percent(100), ..row(10.0) })).with_children(|p| {
         p.spawn(text(k, body(14.0), MUTED));
         p.spawn(row(7.0)).with_children(|p| {
@@ -696,9 +735,13 @@ pub fn tooltip(q: Query<(Entity, Option<&Children>), With<Tooltip>>, cards: Quer
                 p.spawn(text(d.blurb, body(14.0), MUTED));
             });
             p.spawn((Pickable::IGNORE, Node { width: px(172), flex_shrink: 0.0, ..col(1.0) })).with_children(|p| {
-                stat(p, "Damage", format!("{:.0}/s", d.damage[0] * d.rate[0] * volley(k)), None);
+                if k == TowerKind::Barricade {
+                    stat(p, "Slows by", format!("{:.0}%", SNAG[0][0] * 100.0), None);
+                } else {
+                    stat(p, "Damage", format!("{:.0}/s", d.damage[0] * d.rate[0] * volley(k)), None);
+                }
                 stat(p, "Range", format!("{:.0} m", d.range[0] * 4.0), None);
-                stat(p, "Hits", match k {
+                stat(p, if k == TowerKind::Barricade { "Holds" } else { "Hits" }, match k {
                     TowerKind::Minefield => "Ground, burrowed",
                     _ if d.air => "Ground, air",
                     _ => "Ground",
@@ -748,7 +791,14 @@ pub fn tower_panel(
             });
             p.spawn(col(3.0)).with_children(|p| {
                 let dps = |l: usize| format!("{:.0}/s", d.damage[l] * d.rate[l] * volley(d.kind));
-                stat(p, "Damage", dps(l), more.then(|| dps(l + 1)));
+                if d.kind == TowerKind::Barricade {
+                    for (w, who) in ["Slows by", "Bulwarks by", "Cathedrals by"].into_iter().enumerate() {
+                        let s = |l: usize| if SNAG[l][w] > 0.0 { format!("{:.0}%", SNAG[l][w] * 100.0) } else { "nothing".into() };
+                        stat(p, who, s(l), (more && SNAG[l + 1][w] > SNAG[l][w]).then(|| s(l + 1)));
+                    }
+                } else {
+                    stat(p, "Damage", dps(l), more.then(|| dps(l + 1)));
+                }
                 let r = |l: usize| format!("{:.0} m", d.range[l] * 4.0);
                 stat(p, "Range", r(l), more.then(|| r(l + 1)));
                 if d.kind == TowerKind::Cryo {
@@ -767,8 +817,7 @@ pub fn tower_panel(
                 }
             });
             let full = |v: f32| Node { width: percent(100), padding: pad(12.0, v), justify_content: JustifyContent::SpaceBetween, ..default() };
-            // Mines do not choose.
-            if d.kind != TowerKind::Minefield {
+            if d.kind.aims() {
                 p.spawn(button(Action::CycleTarget(id), full(8.0), INK_2, INK_3)).with_children(|p| {
                     p.spawn(text("Target", body(14.0), MUTED));
                     p.spawn(text(t.aim.name(), bold(14.0), CREAM));

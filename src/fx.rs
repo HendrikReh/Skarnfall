@@ -11,7 +11,7 @@ use bevy::{
 };
 use rand::Rng;
 
-use crate::{data::BugKind, game::Level};
+use crate::{data::BugKind, game::Level, land::Relief};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Glow {
@@ -156,6 +156,7 @@ pub enum Flash {
 pub struct Fx<'w, 's> {
     commands: Commands<'w, 's>,
     assets: Res<'w, FxAssets>,
+    relief: Res<'w, Relief>,
     alive: Query<'w, 's, (), With<Particle>>,
     lights: Query<'w, 's, (), (With<PointLight>, With<Flash>)>,
 }
@@ -248,13 +249,15 @@ impl Fx<'_, '_> {
     }
 
     pub fn shock(&mut self, p: Vec3, radius: f32, g: Glow) {
+        // Above the edge of the road, so that the walls do not cut the ring off.
+        let y = self.relief.circle(p, radius * 0.7, 0.12).step_by(10).map(|q| q.y).fold(p.y, f32::max);
         self.commands.spawn((
             Level,
             Flash::Ring { t: 0.0, max: 0.5, radius },
             Mesh3d(self.assets.ring.clone()),
             MeshMaterial3d(self.assets.rings[g as usize].clone()),
             NotShadowCaster,
-            Transform::from_xyz(p.x, 0.12, p.z).with_rotation(Quat::from_rotation_x(-FRAC_PI_2)).with_scale(Vec3::splat(0.05)),
+            Transform::from_xyz(p.x, y, p.z).with_rotation(Quat::from_rotation_x(-FRAC_PI_2)).with_scale(Vec3::splat(0.05)),
         ));
     }
 
@@ -289,7 +292,7 @@ impl Fx<'_, '_> {
             MeshMaterial3d(m),
             NotShadowCaster,
             // A hair of random height stops overlapping stains flickering.
-            Transform::from_xyz(p.x, p.y.min(0.0) + rng.random_range(0.025..0.05), p.z).with_rotation(Quat::from_rotation_y(rng.random_range(0.0..TAU)) * Quat::from_rotation_x(-FRAC_PI_2)).with_scale(Vec3::splat(r)),
+            Transform::from_translation(self.relief.on(p, rng.random_range(0.03..0.055))).with_rotation(self.relief.tilt(p, r * 0.5) * Quat::from_rotation_y(rng.random_range(0.0..TAU)) * Quat::from_rotation_x(-FRAC_PI_2)).with_scale(Vec3::splat(r)),
         ));
     }
 
@@ -312,6 +315,7 @@ impl Fx<'_, '_> {
 
 pub fn animate_fx(
     time: Res<Time>,
+    relief: Res<Relief>,
     mut commands: Commands,
     mut parts: Query<(Entity, &mut Particle, &mut Transform), Without<Flash>>,
     mut flashes: Query<(Entity, &mut Flash, &mut Transform, Option<&mut PointLight>), Without<Particle>>,
@@ -327,9 +331,12 @@ pub fn animate_fx(
         let drag = (-p.drag * dt).exp();
         p.vel *= drag;
         t.translation += p.vel * dt;
-        if p.gravity > 0.0 && t.translation.y < 0.04 && p.vel.y < 0.0 {
-            t.translation.y = 0.04;
-            p.vel = Vec3::new(p.vel.x * 0.5, -p.vel.y * 0.35, p.vel.z * 0.5);
+        if p.gravity > 0.0 && p.vel.y < 0.0 {
+            let floor = relief.ground(t.translation) + 0.04;
+            if t.translation.y < floor {
+                t.translation.y = floor;
+                p.vel = Vec3::new(p.vel.x * 0.5, -p.vel.y * 0.35, p.vel.z * 0.5);
+            }
         }
         let k = 1.0 - p.life / p.max;
         // Puffs swell and then collapse, so nothing pops out of existence.

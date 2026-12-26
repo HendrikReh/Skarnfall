@@ -3,6 +3,8 @@
 set -e
 cd "$(dirname "$0")/.."
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+# The same texts as in the game's About dialog.
+about() { sed -n "s/^pub const $1: &str = \"\(.*\)\";/\1/p" src/about.rs }
 cargo build --release
 app=dist/Skarnfall.app
 rm -rf "$app"
@@ -31,12 +33,22 @@ cat > "$app/Contents/Info.plist" <<P
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>$version</string>
+  <key>NSHumanReadableCopyright</key><string>$(about COPYRIGHT)</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.strategy-games</string>
   <key>LSArchitecturePriority</key><array><string>arm64</string></array>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
 </dict></plist>
+P
+# macOS shows this file in "About Skarnfall", between the version and the copyright.
+cat > "$app/Contents/Resources/Credits.html" <<P
+<meta charset="utf-8">
+<div style="font: 11px -apple-system; text-align: center">
+<p>$(about TAGLINE)</p>
+<p>$(about ENGINE)<br>$(about THANKS)</p>
+<p><a href="https://hendrikreh.github.io/Skarnfall/">hendrikreh.github.io/Skarnfall</a></p>
+</div>
 P
 codesign --force --deep --sign - "$app"
 echo "Built $app ($(du -sh "$app" | cut -f1 | tr -d ' '))"

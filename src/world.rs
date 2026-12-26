@@ -4,29 +4,25 @@ use std::collections::{HashMap, HashSet};
 use std::f32::consts::{PI, TAU};
 
 use bevy::{
-    asset::RenderAssetUsages,
     camera::Hdr,
     core_pipeline::tonemapping::Tonemapping,
-    image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor},
     input::{
         gestures::PinchGesture,
         mouse::{AccumulatedMouseMotion, MouseScrollUnit, MouseWheel},
     },
     light::{CascadeShadowConfigBuilder, NotShadowCaster},
-    mesh::{Indices, PrimitiveTopology},
     post_process::bloom::Bloom,
     prelude::*,
-    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use rand::{Rng, SeedableRng, rngs::StdRng};
 
 use crate::{
     data::*,
     game::{Level, Models, Run},
+    land::{Feature, Relief, features, ground_textures, outside, pool_level, pool_texture, rock_mesh, spawn_motes, terrain_mesh},
     ui::PointerOverUi,
 };
 
-pub const PATH_DEPTH: f32 = 0.30;
 const BEACON_REACH: f32 = 1.9;
 
 /// A walkable route with rounded corners, addressed by distance travelled.
@@ -79,7 +75,7 @@ impl Lane {
         (p + dir * (d - d.clamp(0.0, self.len)), dir)
     }
 
-    fn distance(&self, p: Vec2) -> f32 {
+    pub fn distance(&self, p: Vec2) -> f32 {
         self.pts
             .windows(2)
             .map(|w| {
@@ -98,7 +94,7 @@ pub struct Field {
     pub lanes: Vec<Lane>,
     pub air: Vec<Lane>,
     pub blocked: HashSet<IVec2>,
-    /// Road cells, where only a Minefield may go.
+    /// Road cells, where only mines and barricades may go.
     pub road: HashSet<IVec2>,
     /// The part of `road` that a Sexton passes underneath.
     pub tunnels: HashSet<IVec2>,
@@ -107,6 +103,10 @@ pub struct Field {
     pub towers: HashMap<IVec2, Entity>,
     pub decor: HashMap<IVec2, Vec<Entity>>,
     pub beacon: Vec3,
+    /// Table mountains and basins.
+    pub features: Vec<Feature>,
+    /// How high the foundation of a tower lies in each cell.
+    level: Vec<f32>,
 }
 
 impl Field {
@@ -129,13 +129,17 @@ impl Field {
                     .collect::<Vec<_>>();
                 Lane::new(pts)
             })
-            .collect();
+            .collect::<Vec<_>>();
+        let features = features(map, &lanes, &air, beacon);
         let mut blocked = HashSet::new();
         for x in 0..COLS {
             for y in 0..ROWS {
                 let c = IVec2::new(x, y);
                 let p = cell_center(c);
                 if lanes.iter().any(|l| l.distance(p.xz()) < 1.75) || (c - IVec2::new(end.0, end.1)).abs().max_element() <= 1 {
+                    blocked.insert(c);
+                }
+                if features.iter().any(|f| f.at.distance(p.xz()) < f.r + if f.h > 0.0 { 0.9 } else { 0.5 }) {
                     blocked.insert(c);
                 }
             }
@@ -156,43 +160,48 @@ impl Field {
                 d += 0.25;
             }
         }
-        Self { map, lanes, air, blocked, road, tunnels, open, towers: default(), decor: default(), beacon }
+        let mut field = Self { map, lanes, air, blocked, road, tunnels, open, towers: default(), decor: default(), beacon, features, level: vec![] };
+        // The highest ground under the foundation counts, so that no hill pokes through it.
+        let around: Vec<Vec2> = (0..9).map(|k| if k == 0 { Vec2::ZERO } else { Vec2::from_angle(k as f32 / 8.0 * TAU) * 0.85 }).collect();
+        field.level = (0..COLS * ROWS)
+            .map(|k| {
+                let p = cell_center(IVec2::new(k % COLS, k / COLS)).xz();
+                around.iter().map(|o| field.land(p + *o)).fold(f32::MIN, f32::max)
+            })
+            .collect();
+        field
     }
 
-    /// Whether this kind of tower fits here. Mines go on the road, everything else beside it.
+    /// Whether this kind of tower fits here.
     pub fn can_place(&self, k: TowerKind, c: IVec2) -> bool {
-        if k == TowerKind::Minefield { self.road.contains(&c) && !self.towers.contains_key(&c) } else { self.can_build(c) }
+        if k.on_road() { self.road.contains(&c) && !self.towers.contains_key(&c) } else { self.can_build(c) }
     }
 
     /// Where a tower of this kind stands in that cell.
-    pub fn spot(k: TowerKind, c: IVec2) -> Vec3 {
-        cell_center(c) - Vec3::Y * if k == TowerKind::Minefield { PATH_DEPTH } else { 0.0 }
+    pub fn spot(&self, k: TowerKind, c: IVec2) -> Vec3 {
+        let p = cell_center(c);
+        p + Vec3::Y * if k.on_road() { self.road_level(p) } else { self.level[(c.y * COLS + c.x) as usize] }
+    }
+
+    /// Which way it faces there. A barricade lies across the road.
+    pub fn facing(&self, k: TowerKind, c: IVec2) -> Quat {
+        if k != TowerKind::Barricade {
+            return Quat::IDENTITY;
+        }
+        let p = cell_center(c);
+        let near = |l: &Lane| (0..=(l.len * 4.0) as i32).map(|i| l.sample(i as f32 * 0.25)).map(|(q, dir)| (q.distance_squared(p), dir)).min_by(|a, b| a.0.total_cmp(&b.0));
+        let best = self.lanes.iter().filter_map(near).min_by(|a, b| a.0.total_cmp(&b.0));
+        best.map_or(Quat::IDENTITY, |(_, dir)| Transform::default().looking_to(dir, Vec3::Y).rotation)
     }
 
     pub fn can_build(&self, c: IVec2) -> bool {
         !self.blocked.contains(&c) && !self.towers.contains_key(&c)
     }
 
-    fn path_distance(&self, p: Vec2) -> f32 {
+    pub fn path_distance(&self, p: Vec2) -> f32 {
         self.lanes.iter().map(|l| l.distance(p)).fold(f32::MAX, f32::min)
     }
 
-    pub fn height(&self, p: Vec2) -> f32 {
-        let d = self.path_distance(p);
-        let s = MAPS[self.map].seed as f32 * 13.7;
-        let mut h = -PATH_DEPTH * (1.0 - smooth(1.12, 1.52, d));
-        let half = Vec2::new(COLS as f32, ROWS as f32) * CELL / 2.0 + 1.0;
-        let e = (p.abs() - half).max(Vec2::ZERO).length();
-        if e > 0.0 {
-            let near_road = smooth(2.5, 9.0, d);
-            // Keep the camera side low so it never hides the field.
-            let south = 1.0 - 0.70 * smooth(-8.0, 10.0, p.y);
-            let n = fbm(p * 0.055 + s, 4);
-            let ridge = 1.0 - (fbm(p * 0.035 + s + 40.0, 3) * 2.0 - 1.0).abs();
-            h += smooth(0.0, 26.0, e) * near_road * south * (n * 6.0 + ridge * ridge * 9.0 - 1.0);
-        }
-        h
-    }
 }
 
 pub fn smooth(a: f32, b: f32, x: f32) -> f32 {
@@ -200,14 +209,14 @@ pub fn smooth(a: f32, b: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-fn hash(p: IVec2) -> f32 {
+pub fn hash(p: IVec2) -> f32 {
     let mut n = (p.x as u32).wrapping_mul(374_761_393).wrapping_add((p.y as u32).wrapping_mul(668_265_263));
     n = (n ^ (n >> 13)).wrapping_mul(1_274_126_177);
     ((n ^ (n >> 16)) & 0xffff) as f32 / 65535.0
 }
 
 /// Value noise; `wrap` makes it tile.
-fn noise(p: Vec2, wrap: i32) -> f32 {
+pub fn noise(p: Vec2, wrap: i32) -> f32 {
     let i = p.floor();
     let f = p - i;
     let u = f * f * (3.0 - 2.0 * f);
@@ -221,7 +230,7 @@ fn noise(p: Vec2, wrap: i32) -> f32 {
     a + (b - a) * u.y
 }
 
-fn fbm(mut p: Vec2, oct: u32) -> f32 {
+pub fn fbm(mut p: Vec2, oct: u32) -> f32 {
     let (mut s, mut a, mut n) = (0.0, 0.5, 0.0);
     for _ in 0..oct {
         s += a * noise(p, 0);
@@ -232,128 +241,7 @@ fn fbm(mut p: Vec2, oct: u32) -> f32 {
     s / n
 }
 
-// ---------------------------------------------------------------- terrain
-
-/// Tiling gravel texture pair (albedo multiplier, normal map), with mipmaps.
-fn ground_textures(images: &mut Assets<Image>) -> (Handle<Image>, Handle<Image>) {
-    const N: usize = 256;
-    let height = |x: usize, y: usize| {
-        let p = Vec2::new((x % N) as f32, (y % N) as f32) / N as f32;
-        let grains = noise(p * 64.0, 64);
-        noise(p * 8.0, 8) * 0.40 + noise(p * 24.0, 24) * 0.30 + grains * grains * 0.45
-    };
-    let mut col = Vec::with_capacity(N * N);
-    let mut nor = Vec::with_capacity(N * N);
-    for y in 0..N {
-        for x in 0..N {
-            let h = height(x, y);
-            let v = 0.74 + 0.30 * h;
-            col.push([v, v, v, 1.0]);
-            let n = Vec3::new(height(x + N - 1, y) - height(x + 1, y), height(x, y + N - 1) - height(x, y + 1), 0.42).normalize();
-            nor.push([n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, 1.0]);
-        }
-    }
-    let mut make = |mut level: Vec<[f32; 4]>| {
-        let (mut size, mut bytes, mut mips) = (N, Vec::new(), 0);
-        loop {
-            bytes.extend(level.iter().flatten().map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8));
-            mips += 1;
-            if size == 1 {
-                break;
-            }
-            let half = size / 2;
-            level = (0..half * half)
-                .map(|i| {
-                    let (x, y) = (i % half * 2, i / half * 2);
-                    std::array::from_fn(|c| {
-                        (level[y * size + x][c] + level[y * size + x + 1][c] + level[(y + 1) * size + x][c] + level[(y + 1) * size + x + 1][c]) / 4.0
-                    })
-                })
-                .collect();
-            size = half;
-        }
-        let mut img = Image::new_uninit(
-            Extent3d { width: N as u32, height: N as u32, depth_or_array_layers: 1 },
-            TextureDimension::D2,
-            TextureFormat::Rgba8Unorm,
-            RenderAssetUsages::RENDER_WORLD,
-        );
-        img.data = Some(bytes);
-        img.texture_descriptor.mip_level_count = mips;
-        img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-            address_mode_u: ImageAddressMode::Repeat,
-            address_mode_v: ImageAddressMode::Repeat,
-            anisotropy_clamp: 8,
-            ..ImageSamplerDescriptor::linear()
-        });
-        images.add(img)
-    };
-    (make(col), make(nor))
-}
-
-fn terrain_mesh(field: &Field) -> Mesh {
-    let def = &MAPS[field.map];
-    // Fine grid under the playing field, coarse in the hills.
-    let axis = |lo: f32, a: f32, b: f32, hi: f32| {
-        let mut v = vec![];
-        let mut x = lo;
-        while x < hi {
-            v.push(x);
-            x += if x >= a && x < b { 0.25 } else { 1.0 };
-        }
-        v
-    };
-    let (xs, zs) = (axis(-105.0, -29.0, 29.0, 105.0), axis(-110.0, -19.0, 20.0, 60.0));
-    let (nx, nz) = (xs.len(), zs.len());
-    let at = |i: usize, j: usize| Vec2::new(xs[i.min(nx - 1)], zs[j.min(nz - 1)]);
-    let h: Vec<f32> = (0..nx * nz).map(|k| field.height(at(k % nx, k / nx))).collect();
-    let get = |i: usize, j: usize| h[j.min(nz - 1) * nx + i.min(nx - 1)];
-    let [light, mid, dark] = def.ground.map(|c| c.to_linear().to_vec3());
-    let rock = def.rock.to_linear().to_vec3();
-    let glow = def.crystal.to_vec3().normalize();
-    let (mut pos, mut nor, mut uv, mut col, mut tan) = (vec![], vec![], vec![], vec![], vec![]);
-    for j in 0..nz {
-        for i in 0..nx {
-            let p = at(i, j);
-            let y = get(i, j);
-            let (a, b) = (at(i.saturating_sub(1), j.saturating_sub(1)), at(i + 1, j + 1));
-            let n = Vec3::new((get(i.saturating_sub(1), j) - get(i + 1, j)) / (b.x - a.x), 1.0, (get(i, j.saturating_sub(1)) - get(i, j + 1)) / (b.y - a.y)).normalize();
-            let d = field.path_distance(p);
-            let patch = fbm(p * 0.13 + def.seed as f32, 4);
-            let mut c = mid.lerp(light, smooth(0.32, 0.68, patch));
-            // Trodden road, darker toward the middle, with a pale crumbling lip.
-            let ragged = d + (noise(p * 1.9, 0) - 0.5) * 0.34 + (noise(p * 5.0, 0) - 0.5) * 0.16;
-            let road = 1.0 - smooth(1.22, 1.44, ragged);
-            let ruts = (1.0 - ((d - 0.62) / 0.24).abs()).max(0.0);
-            c = c.lerp(dark * (0.92 + 0.35 * noise(p * 2.6, 0)) * (1.0 - 0.28 * ruts), road * 0.94);
-            c = c.lerp(light * 1.16, (1.0 - ((ragged - 1.68) / 0.24).abs()).max(0.0) * 0.7);
-            c = c.lerp(rock * 0.8, smooth(0.93, 0.74, n.y));
-            // Ore dust seeps up near the hive.
-            let (sx, _) = field.lanes[0].sample(0.0);
-            c = c.lerp(c * 0.55 + glow * 0.05, 1.0 - smooth(1.0, 9.0, p.distance(sx.xz())));
-            pos.push([p.x, y, p.y]);
-            nor.push(n.to_array());
-            uv.push([p.x / 5.0, p.y / 5.0]);
-            col.push([c.x, c.y, c.z, 1.0]);
-            tan.push([1.0, 0.0, 0.0, 1.0]);
-        }
-    }
-    let mut idx = Vec::with_capacity(nx * nz * 6);
-    for j in 0..nz as u32 - 1 {
-        for i in 0..nx as u32 - 1 {
-            let a = j * nx as u32 + i;
-            let b = a + nx as u32;
-            idx.extend([a, b, a + 1, a + 1, b, b + 1]);
-        }
-    }
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, col)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, tan)
-        .with_inserted_indices(Indices::U32(idx))
-}
+// ---------------------------------------------------------------- scenery
 
 /// Landscape models get their neutral materials swapped for these.
 #[derive(Resource, Default)]
@@ -362,9 +250,11 @@ pub struct Palette(pub HashMap<&'static str, Handle<StandardMaterial>>);
 #[derive(Component)]
 pub struct Tinted;
 
+#[allow(clippy::too_many_arguments)]
 pub fn build_level(
     commands: &mut Commands,
     field: &mut Field,
+    relief: &Relief,
     models: &Models,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
@@ -391,18 +281,47 @@ pub fn build_level(
         ("x_violet", mat(Color::linear_rgb(def.crystal.red / 2.0, def.crystal.green / 2.0, def.crystal.blue / 2.0), 0.9, 0.15, def.crystal)),
     ]);
 
-    let (albedo, normal) = ground_textures(images);
+    let land = &def.land;
+    let (albedo, normal) = ground_textures(land.soil, images);
     commands.spawn((
         Level,
         Mesh3d(meshes.add(terrain_mesh(field))),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color_texture: Some(albedo),
             normal_map_texture: Some(normal),
-            perceptual_roughness: 0.96,
-            reflectance: 0.18,
+            perceptual_roughness: if land.soil == Soil::Ice { 0.72 } else { 0.96 },
+            reflectance: if land.soil == Soil::Ice { 0.35 } else { 0.18 },
             ..default()
         })),
     ));
+    let stone = StandardMaterial { perceptual_roughness: land.sheen, reflectance: 0.3, ..default() };
+    commands.spawn((Level, Mesh3d(meshes.add(rock_mesh(field))), MeshMaterial3d(materials.add(stone))));
+    if let Some(pool) = &land.pool {
+        let skin = pool_texture(pool, images);
+        let mat = materials.add(StandardMaterial {
+            base_color: pool.color,
+            base_color_texture: (pool.cracked).then(|| skin.clone()),
+            emissive: pool.glow,
+            emissive_texture: (!pool.cracked).then_some(skin),
+            perceptual_roughness: pool.rough,
+            reflectance: if pool.cracked { 0.6 } else { 0.05 },
+            ..default()
+        });
+        let mesh = meshes.add(Circle::new(1.0).mesh().resolution(40).build());
+        for f in field.features.iter().filter(|f| f.h < 0.0) {
+            let at = Vec3::new(f.at.x, pool_level(field, f), f.at.y);
+            commands.spawn((Level, Mesh3d(mesh.clone()), MeshMaterial3d(mat.clone()), NotShadowCaster, Transform::from_translation(at).with_rotation(Quat::from_rotation_x(-PI / 2.0)).with_scale(Vec3::splat(f.r * 1.1))));
+            if !pool.cracked {
+                commands.spawn((Level, PointLight { color: Color::srgb(0.80, 0.25, 1.0), intensity: 150_000.0, range: 9.0, ..default() }, Transform::from_translation(at + Vec3::Y * 1.3)));
+            }
+        }
+    } else {
+        // Whatever made these craters is still down there.
+        for f in field.features.iter().filter(|f| f.h < 0.0) {
+            let at = Vec3::new(f.at.x, field.height(f.at) - 0.05, f.at.y);
+            commands.spawn((Level, Tinted, models.scene("prop_crystal"), Transform::from_translation(at).with_rotation(Quat::from_rotation_y(f.r * 9.0)).with_scale(Vec3::splat(0.55 + f.r * 0.2))));
+        }
+    }
 
     commands.spawn((
         Level,
@@ -414,60 +333,72 @@ pub fn build_level(
     commands.spawn((Level, models.scene("beacon"), Transform::from_translation(field.beacon).with_scale(Vec3::splat(0.95))));
     for lane in &field.lanes {
         let (p, dir) = lane.sample(0.0);
-        commands.spawn((Level, models.scene("burrow"), Transform::from_translation(p - dir * 0.6 - Vec3::Y * 0.25).looking_to(dir, Vec3::Y).with_scale(Vec3::splat(1.15))));
+        let p = p + Vec3::Y * field.road_level(p);
+        commands.spawn((Level, models.scene("burrow"), Transform::from_translation(p - dir * 0.6 + Vec3::Y * 0.05).looking_to(dir, Vec3::Y).with_scale(Vec3::splat(1.15))));
         commands.spawn((
             Level,
             PointLight { color: Color::srgb(1.0, 0.25, 0.6), intensity: 260_000.0, range: 11.0, ..default() },
-            Transform::from_translation(p + Vec3::Y * 1.6),
+            Transform::from_translation(p + Vec3::Y * 1.9),
         ));
     }
 
     let mut rng = StdRng::seed_from_u64(def.seed);
     let spin = |rng: &mut StdRng| Quat::from_rotation_y(rng.random_range(0.0..TAU));
 
-    // Inside the field: a few boulders that block building, plus shrubs that get cleared.
+    let pick = |rng: &mut StdRng, from: &[Scatter]| {
+        let mut n = rng.random_range(0..from.iter().map(|s| s.1).sum());
+        let s = from.iter().find(|s| {
+            let hit = n < s.1;
+            n = n.saturating_sub(s.1);
+            hit
+        });
+        let (m, _, lo, hi) = *s.unwrap();
+        (m, rng.random_range(lo..hi))
+    };
+
+    // Inside the field: a few boulders that block building, plus small things that get cleared.
     let mut placed = 0;
     while placed < 15 {
         let c = IVec2::new(rng.random_range(1..COLS - 1), rng.random_range(0..ROWS));
         if field.can_build(c) {
-            let m = ["prop_rock_a", "prop_crystal", "prop_columns", "prop_rock_a"][placed % 4];
-            let s = if m == "prop_columns" { rng.random_range(0.55..0.7) } else { rng.random_range(0.85..1.1) };
-            commands.spawn((Level, Tinted, models.scene(m), Transform::from_translation(cell_center(c)).with_rotation(spin(&mut rng)).with_scale(Vec3::splat(s))));
+            let (m, s) = pick(&mut rng, land.boulders);
+            let p = cell_center(c);
+            commands.spawn((Level, Tinted, models.scene(m), Transform::from_xyz(p.x, relief.ground(p) - 0.03, p.z).with_rotation(spin(&mut rng)).with_scale(Vec3::splat(s))));
             field.blocked.insert(c);
             placed += 1;
         }
     }
-    for _ in 0..70 {
+    for _ in 0..150 {
         let c = IVec2::new(rng.random_range(0..COLS), rng.random_range(0..ROWS));
         if field.can_build(c) {
-            let off = Vec3::new(rng.random_range(-0.7..0.7), 0.0, rng.random_range(-0.7..0.7));
-            let m = if rng.random_bool(0.25) { "prop_bulb" } else { "prop_fan" };
-            let e = commands
-                .spawn((Level, Tinted, models.scene(m), Transform::from_translation(cell_center(c) + off).with_rotation(spin(&mut rng)).with_scale(Vec3::splat(rng.random_range(0.5..0.95)))))
-                .id();
+            let (m, s) = pick(&mut rng, land.scrub);
+            let p = cell_center(c) + Vec3::new(rng.random_range(-0.7..0.7), 0.0, rng.random_range(-0.7..0.7));
+            let turn = spin(&mut rng);
+            // Both ends of a fence have to stay clear of the road.
+            let reach = turn * Vec3::X * if m == "prop_fence" { 1.9 * s } else { 0.0 };
+            if [p - reach, p, p + reach].iter().any(|q| field.path_distance(q.xz()) < 1.8) {
+                continue;
+            }
+            let e = commands.spawn((Level, Tinted, models.scene(m), Transform::from_xyz(p.x, relief.ground(p) - 0.02, p.z).with_rotation(turn).with_scale(Vec3::splat(s)))).id();
             field.decor.entry(c).or_default().push(e);
         }
     }
 
     // Outside: big silhouettes, denser toward the horizon.
-    let half = Vec2::new(COLS as f32, ROWS as f32) * CELL / 2.0;
     let mut n = 0;
     while n < 150 {
         let p = Vec2::new(rng.random_range(-70.0..70.0), rng.random_range(-68.0..34.0));
-        let e = (p.abs() - half).max(Vec2::ZERO).length();
-        if e < 1.6 || field.path_distance(p) < 4.0 {
+        let e = outside(p);
+        let taken = field.features.iter().any(|f| f.at.distance(p) < f.r + 1.2) || land.sights.iter().any(|s| Vec2::new(s.1, s.2).distance(p) < 4.0);
+        if e < 1.6 || field.path_distance(p) < 4.0 || taken {
+            continue;
+        }
+        let (m, s) = pick(&mut rng, land.giants);
+        // Nothing big between the camera and the field, and arches only where there is room.
+        if (p.y > 17.0 && s > 1.4) || (m == "prop_arch" && (e < 6.0 || p.y > 0.0)) {
             continue;
         }
         n += 1;
-        let (m, s) = match rng.random_range(0..100) {
-            0..=9 if e > 6.0 && p.y < 0.0 => ("prop_arch", rng.random_range(1.4..2.8)),
-            10..=29 if e > 3.0 && p.y < 18.0 => ("prop_columns", rng.random_range(1.2..2.8)),
-            30..=49 if p.y < 18.0 => ("prop_rock_b", rng.random_range(1.0..2.4)),
-            50..=62 => ("prop_crystal", rng.random_range(1.0..2.0)),
-            63..=76 => ("prop_rock_a", rng.random_range(1.0..2.2)),
-            77..=84 => ("prop_bulb", rng.random_range(0.9..1.5)),
-            _ => ("prop_fan", rng.random_range(0.8..1.6)),
-        };
         commands.spawn((
             Level,
             Tinted,
@@ -475,8 +406,11 @@ pub fn build_level(
             Transform::from_xyz(p.x, field.height(p) - 0.12 * s, p.y).with_rotation(spin(&mut rng)).with_scale(Vec3::splat(s)),
         ));
     }
-    let wreck = Vec2::new(-9.0, -21.5);
-    commands.spawn((Level, Tinted, models.scene("prop_lander"), Transform::from_xyz(wreck.x, field.height(wreck) - 0.2, wreck.y).with_rotation(Quat::from_rotation_y(2.1)).with_scale(Vec3::splat(1.7))));
+    for &(m, x, z, turn, s) in land.sights {
+        let y = field.height(Vec2::new(x, z)) - 0.08 * s;
+        commands.spawn((Level, Tinted, models.scene(m), Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(turn)).with_scale(Vec3::splat(s))));
+    }
+    spawn_motes(commands, field.map, meshes, materials, &mut rng);
 
     // The garrison's own clutter around the Beacon.
     let b = field.beacon;
@@ -489,7 +423,8 @@ pub fn build_level(
         ("militia", -1.0, 2.5, 1.9, 1.15),
         ("militia", -0.9, -2.5, 1.3, 1.15),
     ] {
-        commands.spawn((Level, models.scene(m), Transform::from_translation(b + Vec3::new(dx, 0.0, dz)).with_rotation(Quat::from_rotation_y(r)).with_scale(Vec3::splat(s))));
+        let p = relief.on(b + Vec3::new(dx, 0.0, dz), 0.0);
+        commands.spawn((Level, models.scene(m), Transform::from_translation(p).with_rotation(Quat::from_rotation_y(r)).with_scale(Vec3::splat(s))));
     }
 
     // The Beacon's sweeping light: real spotlight plus two visible shafts.
@@ -651,7 +586,7 @@ pub fn drive_camera(
     rig.shake = (rig.shake - dt * 1.6).max(0.0);
     let (f, y, d) = rig.cur;
     // Zooming in also tips the view toward the horizon.
-    let tilt = if run.demo { 0.60 } else { 0.60 + 0.34 * smooth(14.0, 46.0, d) };
+    let tilt = if run.demo { 0.60 } else { 0.66 + 0.28 * smooth(14.0, 46.0, d) };
     let dir = Quat::from_rotation_y(y) * Vec3::new(0.0, tilt.sin(), tilt.cos());
     let t = time.elapsed_secs() * 34.0;
     let s = rig.shake.min(1.0).powi(2) * 0.55;
@@ -662,6 +597,17 @@ pub fn drive_camera(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn barricades_lie_across_the_road() {
+        let f = Field::new(0);
+        // The first stretch runs along X, the second along Z.
+        for (c, along) in [((3, 3), Vec3::X), ((6, 7), Vec3::Z)] {
+            let c = IVec2::new(c.0, c.1);
+            assert!(f.can_place(TowerKind::Barricade, c));
+            assert!((f.facing(TowerKind::Barricade, c) * Vec3::NEG_Z).dot(along) > 0.99, "{c}");
+        }
+    }
 
     #[test]
     fn mines_on_the_road_and_nothing_else() {

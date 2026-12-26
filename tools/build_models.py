@@ -8,6 +8,7 @@ Conventions the game relies on:
   * the sandworm is a chain of nodes seg_0 (head) to seg_8 (tail), each facing +Y around its own
     centre; the game bends the chain along the road. mound_0..2 are the earth it pushes up
   * minefields have nodes mine_0.., hidden when spent
+  * the barricade stands across the road (+Y is where the creatures go); its coils wire_0.. shiver
   * turrets have `yaw` > `pitch` > `muzzle*` nodes; `lvl2*` / `lvl3*` nodes appear when upgraded
 """
 import math
@@ -33,6 +34,8 @@ MATS = {
     "brass": ((0.72, 0.46, 0.16), 0.95, 0.30, None, 0, 1),
     "concrete": ((0.36, 0.34, 0.31), 0.0, 0.92, None, 0, 1),
     "canvas": ((0.40, 0.33, 0.21), 0.0, 0.95, None, 0, 1),
+    "timber": ((0.33, 0.20, 0.10), 0.0, 0.85, None, 0, 1),
+    "wire": ((0.27, 0.28, 0.29), 0.75, 0.42, None, 0, 1),
     "rubber": ((0.03, 0.03, 0.03), 0.0, 0.8, None, 0, 1),
     "lamp": ((1.0, 0.80, 0.42), 0.0, 0.3, (1.0, 0.66, 0.25), 14, 1),
     "visor": ((1.0, 0.55, 0.12), 0.0, 0.2, (1.0, 0.45, 0.08), 3, 1),
@@ -62,6 +65,8 @@ MATS = {
     "rock_dk": ((0.17, 0.145, 0.135), 0.0, 0.9, None, 0, 1),
     "stalk": ((0.24, 0.30, 0.20), 0.0, 0.85, None, 0, 1),
     "frond": ((0.52, 0.20, 0.16), 0.0, 0.7, None, 0, 1),
+    "bone": ((0.70, 0.62, 0.47), 0.0, 0.75, None, 0, 1),
+    "ice": ((0.45, 0.68, 0.86), 0.0, 0.10, (0.10, 0.32, 0.55), 0.35, 1),
     "bulb": ((0.95, 0.75, 0.35), 0.0, 0.4, (1.0, 0.55, 0.15), 2.2, 1),
     "void": ((0.004, 0.003, 0.006), 0.0, 1.0, None, 0, 1),
 }
@@ -187,6 +192,39 @@ class Part:
                 bm.faces.new((a[k], a[j], b[j], b[k]))
         bm.faces.new(list(reversed(loops[0])))
         bm.faces.new(loops[-1])
+        return self._add(bm, mat, Matrix.Identity(4))
+
+    def coil(self, mat, r, wire, a, b, turns, seed=0, seg=4):
+        """Barbed wire: a loose helix from point a to point b along X, with a barb every so often."""
+        rnd = random.Random(seed)
+        a, b = Vector(a), Vector(b)
+        n = turns * 12
+        bm = bmesh.new()
+        wob = [rnd.uniform(0.88, 1.10) for _ in range(turns + 2)]
+        loops, barbs = [], []
+        for i in range(n + 1):
+            t = i / n
+            q = TAU * i / 12
+            k = i // 12
+            rad = r * (wob[k] + (wob[k + 1] - wob[k]) * (i % 12) / 12)
+            out = Vector((0, math.cos(q), math.sin(q)))
+            p = a.lerp(b, t) + out * rad
+            tan = ((b - a) / n + Vector((0, -math.sin(q), math.cos(q))) * rad * TAU / 12).normalized()
+            side = tan.cross(out).normalized()
+            loops.append([bm.verts.new(p + (out * math.cos(TAU * s / seg) + side * math.sin(TAU * s / seg)) * wire) for s in range(seg)])
+            if i % 4 == 2:
+                barbs.append((p, out, side))
+        for u, v in zip(loops, loops[1:]):
+            for s in range(seg):
+                j = (s + 1) % seg
+                bm.faces.new((u[s], u[j], v[j], v[s]))
+        for p, out, side in barbs:
+            for d in (out + side, side - out):
+                d = d.normalized() * wire * 4.2
+                w = d.cross(out + side * 0.3).normalized() * wire * 0.9
+                f = [bm.verts.new(p + v) for v in (d, w, -d, -w)]
+                bm.faces.new(f)
+                bm.faces.new([bm.verts.new(v.co) for v in reversed(f)])
         return self._add(bm, mat, Matrix.Identity(4))
 
     def lathe(self, mat, profile, loc=(0, 0, 0), rot=(0, 0, 0), seg=24):
@@ -497,6 +535,8 @@ def sexton():
 def pad(b, trim="orange"):
     """Common hexagonal foundation, so towers read as one product line."""
     b.cyl("concrete", 0.94, 0.14, (0, 0, 0), (0, 0, 30), seg=6, bevel=0.035)
+    # Reaches down to the ground where the ground falls away.
+    Part("footing", (0, 0, 0), b).cyl("concrete", 0.98, 0.95, (0, 0, -0.93), (0, 0, 30), r2=0.88, seg=6)
     b.cyl("enamel_dk", 0.80, 0.09, (0, 0, 0.13), (0, 0, 30), seg=6, bevel=0.02)
     for i in range(6):
         a = math.radians(i * 60)
@@ -781,6 +821,42 @@ def tower_mines():
         l3.lathe("brass", [(0.255, 0), (0.315, 0.012), (0.30, 0.05), (0.255, 0.055)], (x, y, 0), seg=18)
 
 
+def tower_barricade():
+    """Knife rests across the road, wrapped in wire. Steel and concrete join them for the heavy ones."""
+    b = Part("base")
+    for x in (-0.98, 0.0, 0.98):
+        for s in (-1, 1):
+            b.box("timber", (0.10, 0.10, 1.12), (x + s * 0.055, 0, 0.40), (s * 40, 0, 0), 0.02)
+            b.box("orange", (0.104, 0.104, 0.12), (x + s * 0.055, -s * 0.335, 0.80), (s * 40, 0, 0), 0.02)
+    b.cyl("timber", 0.055, 2.30, (-1.15, 0, 0.44), (0, 90, 0), seg=10, bevel=0.01)
+    # A sign for those who can read.
+    b.cyl("steel", 0.026, 0.86, (1.20, 0.42, 0), seg=8)
+    b.box("enamel", (0.34, 0.035, 0.26), (1.20, 0.40, 0.80), bevel=0.01)
+    b.sheet("orange", [(1.09, 0.375, 0.71), (1.31, 0.375, 0.71), (1.20, 0.375, 0.89)], 0.0, Matrix.Translation((0, -0.004, 0)))
+    b.ball("lamp", 0.045, (1.20, 0.42, 0.96), seg=8, rings=6)
+    for i, (y, z, r) in enumerate(((0.0, 0.46, 0.33), (-0.42, 0.20, 0.22), (0.42, 0.20, 0.22))):
+        w = Part(f"wire_{i}", (0, y, z), b)
+        w.coil("wire", r, 0.021, (-1.16, y, z), (1.16, y, z), 11 if i == 0 else 13, 7 + i)
+    # Three beams bolted through one another.
+    l2 = Part("lvl2_hogs", (0, 0, 0), b)
+    stand = Vector((1, 1, 1)).rotation_difference(Vector((0, 0, 1)))
+    for i, x in enumerate((-0.93, -0.31, 0.31, 0.93)):
+        turn = Euler((0, 0, 0.9 * i + 0.4)).to_quaternion() @ stand
+        c = Vector((x, -0.86 + 0.07 * (-1) ** i, 0.30))
+        for ax in (Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))):
+            q = turn @ Vector((0, 0, 1)).rotation_difference(ax)
+            rot = [math.degrees(v) for v in q.to_euler()]
+            for f in (-1, 1):
+                l2.box("steel", (0.115, 0.026, 0.98), c + q @ Vector((0, f * 0.045, 0)), rot, 0)
+            l2.box("steel", (0.026, 0.08, 0.98), c, rot, 0)
+            for e in (-1, 1):
+                l2.box("orange", (0.125, 0.125, 0.13), c + q @ Vector((0, 0, e * 0.44)), rot, 0.01)
+    l3 = Part("lvl3_teeth", (0, 0, 0), b)
+    for i, x in enumerate((-0.90, -0.30, 0.30, 0.90)):
+        l3.box("concrete", (0.46, 0.46, 0.62), (x, 0.88, 0.27), (0, 0, 4 * (-1) ** i), 0.03, 0.42)
+        l3.box("orange", (0.31, 0.31, 0.07), (x, 0.88, 0.40), (0, 0, 4 * (-1) ** i), 0.01, 0.92)
+
+
 def beacon():
     b = Part("base")
     b.cyl("concrete", 1.90, 0.24, (0, 0, 0), (0, 0, 22.5), seg=8, bevel=0.06)
@@ -959,6 +1035,101 @@ def prop_lander():
         b.rock("rock", 0.32 + 0.06 * (i % 3), (1.0 * (-1) ** i, -0.4 + i * 0.42, 0.0), (1.2, 1.2, 0.6), 40 + i)
 
 
+def prop_ribs():
+    """Something enormous lay down here a long time ago."""
+    b = Part("base")
+    spine = [Vector((0.10 * math.sin(i * 0.7), -2.6 + i * 0.52, 0.62 + 0.42 * math.sin(math.pi * i / 10))) for i in range(11)]
+    b.tube("bone", spine, [0.07 + 0.09 * math.sin(math.pi * (i + 0.6) / 11.2) for i in range(11)], 8)
+    for i, p in enumerate(spine[1:-1]):
+        b.box("bone", (0.10, 0.16, 0.34), p + Vector((0, 0, 0.20)), (-18, 0, 0), 0.02, 0.4)
+        w = 1.25 * math.sin(math.pi * (i + 1.4) / 10.5) + 0.12
+        for s in (-1, 1):
+            if (i, s) in ((3, 1), (6, -1)):
+                continue
+            pts = [p, p + Vector((s * w * 0.55, 0.05, 0.16)), p + Vector((s * w, 0.12, -p.z * 0.42)), p + Vector((s * w * 0.86, 0.26, -p.z * 1.05))]
+            fine = []
+            for k in range(3):
+                for t in (0, 0.34, 0.67):
+                    q0, q1, q2, q3 = pts[max(k - 1, 0)], pts[k], pts[k + 1], pts[min(k + 2, 3)]
+                    fine.append(0.5 * ((2 * q1) + (q2 - q0) * t + (2 * q0 - 5 * q1 + 4 * q2 - q3) * t * t + (3 * q1 - q0 - 3 * q2 + q3) * t ** 3))
+            fine.append(pts[3])
+            b.tube("bone", fine, [0.085 - 0.004 * k for k in range(len(fine))], 7)
+    # The skull, half in the ground.
+    h = spine[-1] + Vector((0, 0.52, -0.16))
+    b.ball("bone", 0.46, h, (0.82, 1.15, 0.72), (14, 0, 0), 14, 9)
+    b.ball("bone", 0.30, h + Vector((0, 0.52, -0.18)), (0.8, 1.2, 0.55), (10, 0, 0), 12, 8)
+    for s in (-1, 1):
+        b.ball("rock_dk", 0.13, h + Vector((s * 0.27, 0.20, 0.12)), (0.7, 1, 1), seg=10, rings=7)
+        b.crystal("bone", 0.09, 0.62, h + Vector((s * 0.26, -0.10, 0.24)), (-46, s * 34, 0), 6, 0.4)
+    for i in range(5):
+        b.rock("rock", 0.20 + 0.05 * (i % 3), (1.0 * (-1) ** i, -1.8 + i * 0.9, 0.0), (1.3, 1.1, 0.6), 70 + i)
+
+
+def prop_spire():
+    b = Part("base")
+    rnd = random.Random(33)
+    b.crystal("ice", 0.34, 2.7, (0, 0, -0.1), (4, -5, 0), 5, 0.42)
+    for i in range(8):
+        a = TAU * i / 8 + rnd.uniform(-0.3, 0.3)
+        r, lean = rnd.uniform(0.28, 0.62), rnd.uniform(10, 34)
+        b.crystal("ice", rnd.uniform(0.12, 0.24), rnd.uniform(0.7, 1.9), (r * math.cos(a), r * math.sin(a), -0.08), (-lean * math.sin(a), lean * math.cos(a), 0), 5, 0.45)
+    b.rock("rock", 0.55, (0, 0, -0.06), (1.5, 1.4, 0.4), 34)
+
+
+def prop_shroom():
+    b = Part("base")
+    for x, y, h, r, seed in ((0, 0, 1.75, 0.80, 1), (0.62, 0.30, 0.95, 0.46, 2), (-0.48, 0.46, 0.66, 0.34, 3), (0.12, -0.62, 0.48, 0.26, 4)):
+        lean = 0.16 * math.sin(seed * 2.4)
+        top = Vector((x + lean, y + lean * 0.6, h))
+        b.tube("stalk", [(x, y, -0.05), (x + lean * 0.2, y, h * 0.35), (x + lean * 0.6, y + lean * 0.3, h * 0.7), top], [r * 0.24, r * 0.15, r * 0.12, r * 0.17], 9)
+        b.lathe("frond", [(r * 0.10, -0.02), (r * 0.62, -r * 0.06), (r, -r * 0.20), (r * 1.02, -r * 0.12), (r * 0.80, r * 0.20), (r * 0.42, r * 0.38), (r * 0.06, r * 0.44)], top, seg=20)
+        b.lathe("bulb", [(r * 0.18, -r * 0.10), (r * 0.60, -r * 0.13), (r * 0.90, -r * 0.215), (r * 0.60, -r * 0.08)], top, seg=20)
+        for k in range(7):
+            a, q = TAU * k / 7 + seed, 0.30 + 0.42 * ((k * 0.37) % 1)
+            b.ball("bulb", r * 0.075, top + Vector((math.cos(a) * r * q, math.sin(a) * r * q, r * (0.44 - 0.42 * q * q) - 0.01)), (1, 1, 0.6), seg=8, rings=6)
+
+
+def prop_windpump():
+    """The farm had water once."""
+    b = Part("base")
+    H = 3.0
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.tube("timber", [(sx * 0.62, sy * 0.62, -0.1), (sx * 0.14, sy * 0.14, H)], [0.055, 0.04], 6)
+    for z in (0.5, 1.15, 1.8, 2.4):
+        w, v = 0.62 - 0.48 * z / H, 0.62 - 0.48 * min(z + 0.6, H) / H
+        for q in range(4):
+            r = Matrix.Rotation(q * math.pi / 2, 3, "Z")
+            b.tube("timber", [r @ Vector((-w, -w, z)), r @ Vector((w, -w, z))], [0.028, 0.028], 5)
+            b.tube("steel", [r @ Vector((-w, -w, z)), r @ Vector((v, -v, min(z + 0.6, H)))], [0.014, 0.014], 4)
+    b.box("enamel_dk", (0.24, 0.62, 0.20), (0, 0, H + 0.06), bevel=0.03)
+    for i in range(10):
+        if i in (2, 3, 7):
+            continue
+        a = TAU * i / 10
+        c = Vector((math.sin(a) * 0.52, -0.42, H + 0.06 + math.cos(a) * 0.52))
+        b.box("enamel" if i % 2 else "orange", (0.20, 0.02, 0.62), c, (0, math.degrees(a), 0), 0.005, 0.55)
+    b.cyl("steel", 0.09, 0.14, (0, -0.35, H + 0.06), (90, 0, 0), seg=10)
+    b.sheet("orange", [(0, 0.36, H), (0, 1.0, H - 0.14), (0, 1.0, H + 0.34), (0, 0.36, H + 0.14)], 0.0, Matrix.Translation((0.01, 0, 0)))
+    b.box("orange", (0.02, 0.62, 0.34), (0, 0.72, H + 0.08), bevel=0.005)
+    b.cyl("steel", 0.42, 0.34, (1.10, 0.10, -0.04), seg=18, bevel=0.02)
+    b.cyl("enamel_dk", 0.37, 0.02, (1.10, 0.10, 0.27), seg=18)
+
+
+def prop_fence():
+    b = Part("base")
+    rnd = random.Random(9)
+    for i in range(5):
+        x = -1.8 + i * 0.9
+        b.box("timber", (0.10, 0.09, 0.86), (x, 0, 0.34), (rnd.uniform(-9, 9), rnd.uniform(-9, 9), rnd.uniform(-9, 9)), 0.015)
+        if i < 4:
+            for z in (0.30, 0.58):
+                if (i, z) in ((1, 0.58), (3, 0.30)):
+                    continue
+                b.box("timber", (0.94, 0.035, 0.09), (x + 0.45, 0.05, z), (0, rnd.uniform(-5, 5), 0), 0.01)
+    b.box("timber", (0.90, 0.04, 0.09), (-0.5, 0.32, 0.02), (0, 0, 28), 0.01)
+
+
 def militia_solo():
     b = Part("base")
     militia("body", (0, 0, 0), b, scale=1.1)
@@ -985,10 +1156,11 @@ MODELS = {
     "cathedral": cathedral, "sexton": sexton,
     "tower_muster": tower_muster, "tower_autocannon": tower_autocannon, "tower_mortar": tower_mortar,
     "tower_cryo": tower_cryo, "tower_arc": tower_arc, "tower_lance": tower_lance, "tower_skyhook": tower_skyhook,
-    "tower_mines": tower_mines,
+    "tower_mines": tower_mines, "tower_barricade": tower_barricade,
     "beacon": beacon, "burrow": burrow,
     "prop_rock_a": prop_rock_a, "prop_rock_b": prop_rock_b, "prop_arch": prop_arch, "prop_columns": prop_columns,
     "prop_crystal": prop_crystal, "prop_fan": prop_fan, "prop_bulb": prop_bulb, "prop_crates": prop_crates,
+    "prop_ribs": prop_ribs, "prop_spire": prop_spire, "prop_shroom": prop_shroom, "prop_windpump": prop_windpump, "prop_fence": prop_fence,
     "prop_mast": prop_mast, "prop_lander": prop_lander, "militia": militia_solo, "missile": missile, "shell": shell_round,
 }
 

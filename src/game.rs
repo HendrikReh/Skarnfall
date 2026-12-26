@@ -11,6 +11,7 @@ use crate::{
     build::Selection,
     combat::{Strike, Tower},
     data::*,
+    land::Relief,
     save::Save,
     ui::RebuildUi,
     world::{CameraRig, Field, Palette, build_level},
@@ -35,7 +36,7 @@ impl Models {
 pub fn load_models(mut commands: Commands, server: Res<AssetServer>) {
     let props = [
         "beacon", "burrow", "prop_rock_a", "prop_rock_b", "prop_arch", "prop_columns", "prop_crystal", "prop_fan", "prop_bulb",
-        "prop_crates", "prop_mast", "prop_lander", "militia", "missile", "shell",
+        "prop_ribs", "prop_spire", "prop_shroom", "prop_windpump", "prop_fence", "prop_crates", "prop_mast", "prop_lander", "militia", "missile", "shell",
     ];
     let all = props.into_iter().chain(TOWERS.iter().map(|t| t.model)).chain(BUGS.iter().map(|b| b.model));
     commands.insert_resource(Models(all.map(|n| (n, server.load(GltfAssetLabel::Scene(0).from_asset(format!("models/{n}.glb"))))).collect()));
@@ -74,6 +75,8 @@ pub struct Run {
     pub earned: u32,
     pub time: f32,
     pub paused: bool,
+    /// The About dialog is open. Only the menu has it.
+    pub about: bool,
     pub speed: f32,
     pub strike_cd: f32,
     pub overclock_cd: f32,
@@ -102,6 +105,7 @@ impl Run {
             earned: 0,
             time: 0.0,
             paused: false,
+            about: false,
             speed: 1.0,
             strike_cd: 0.0,
             overclock_cd: 0.0,
@@ -155,6 +159,8 @@ pub enum Action {
     Menu,
     Retry,
     Quit,
+    /// Open or close the About dialog.
+    About(bool),
     SetDifficulty(Difficulty),
     Pick(TowerKind),
     Cancel,
@@ -187,6 +193,10 @@ pub fn run_actions(
     mut exit: MessageWriter<AppExit>,
 ) {
     for a in actions.read() {
+        // Assistive presses reach the menu behind the dialog; the mouse does not.
+        if run.about && *a != Action::About(false) {
+            continue;
+        }
         let live = !run.demo && !run.over();
         match *a {
             Action::Play(map) => {
@@ -200,6 +210,10 @@ pub fn run_actions(
             }
             Action::Quit => {
                 exit.write(AppExit::Success);
+            }
+            Action::About(open) => {
+                run.about = open && run.demo;
+                ui.write(RebuildUi);
             }
             Action::SetDifficulty(d) => {
                 save.difficulty = d;
@@ -280,8 +294,10 @@ pub fn load_level(
         commands.entity(e).despawn();
     }
     let mut field = Field::new(l.map);
-    build_level(&mut commands, &mut field, &models, &mut meshes, &mut materials, &mut images, &mut palette);
+    let relief = Relief::new(&field);
+    build_level(&mut commands, &mut field, &relief, &models, &mut meshes, &mut materials, &mut images, &mut palette);
     commands.insert_resource(field);
+    commands.insert_resource(relief);
     commands.insert_resource(Run::new(l.map, save.difficulty, l.demo));
     *selection = Selection::None;
     if !l.demo {
@@ -384,10 +400,13 @@ pub fn keyboard(
     towers: Query<(), With<Tower>>,
     mut out: MessageWriter<Action>,
 ) {
+    if run.about && (keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::Enter)) {
+        out.write(Action::About(false));
+    }
     if run.demo || keys.pressed(KeyCode::SuperLeft) || keys.pressed(KeyCode::SuperRight) {
         return;
     }
-    let digits = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5, KeyCode::Digit6, KeyCode::Digit7, KeyCode::Digit8];
+    let digits = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5, KeyCode::Digit6, KeyCode::Digit7, KeyCode::Digit8, KeyCode::Digit9];
     for (k, t) in digits.into_iter().zip(&TOWERS) {
         if keys.just_pressed(k) {
             out.write(Action::Pick(t.kind));

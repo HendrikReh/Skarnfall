@@ -31,7 +31,7 @@ jobs:
       - name: Assemble site
         run: |
           cp -R pages _site
-          cp docs/screenshots/{tower-panel,minefield}.png _site/assets/
+          cp docs/screenshots/{tower-panel,minefield,barricade}.png _site/assets/
           # New file addresses per release, so browsers never mix an old stylesheet with a new page.
           sed -i -E "s/(style\.css|site\.js)\"/\1?v=${GITHUB_SHA::7}\"/" _site/*.html
           grep -c "?v=${GITHUB_SHA::7}" _site/index.html

@@ -61,11 +61,14 @@ pub struct Tower {
     /// Minefield: which mines are live, one bit each, and progress on the next one.
     pub armed: u8,
     relay: f32,
+    /// Barricade: creatures it has held back, and how hard they are shaking it.
+    pub held: u32,
+    busy: f32,
 }
 
 impl Tower {
     pub fn new(kind: TowerKind, cell: IVec2) -> Self {
-        Self { kind, cell, level: 0, aim: default(), spent: kind.def().cost[0], kills: 0, dealt: 0.0, cd: 0.3, barrel: 0, recoil: 0.0, target: None, born: 0.0, armed: 0xff, relay: 0.0 }
+        Self { kind, cell, level: 0, aim: default(), spent: kind.def().cost[0], kills: 0, dealt: 0.0, cd: 0.3, barrel: 0, recoil: 0.0, target: None, born: 0.0, armed: 0xff, relay: 0.0, held: 0, busy: 0.0 }
     }
     pub fn def(&self) -> &'static TowerDef {
         self.kind.def()
@@ -157,6 +160,9 @@ pub fn towers_fire(
         let k = (tw.born / 0.35).min(1.0);
         root.scale = Vec3::splat(if k < 1.0 { 1.0 + (k * PI).sin() * 0.16 - (1.0 - k).powi(3) * 0.8 } else { 1.0 });
 
+        if d.kind == TowerKind::Barricade {
+            continue;
+        }
         let range = tw.range();
         let rush = if run.overclock > 0.0 { 1.6 } else { 1.0 };
         if d.kind == TowerKind::Minefield {
@@ -203,7 +209,7 @@ pub fn towers_fire(
             Aim::First => -m.remaining,
             Aim::Last => m.remaining,
             Aim::Strongest => m.hp - m.remaining * 0.001,
-            Aim::Closest => -m.p.distance(pos),
+            Aim::Closest => -m.p.xz().distance(pos.xz()),
         };
         // Skyhooks look at the sky first.
         let score = |m: &Mark| score(m) + if d.kind == TowerKind::Skyhook && m.flying { 1e6 } else { 0.0 };
@@ -268,7 +274,7 @@ pub fn towers_fire(
         let hit = |target: Entity, amount: f32, slow: f32| Hit { target, amount, pierce: d.pierce, slow, source: Some(te), mine: false };
         let dmg = d.damage[lv];
         match d.kind {
-            TowerKind::Minefield => {}
+            TowerKind::Minefield | TowerKind::Barricade => {}
             TowerKind::Muster => {
                 for i in 0..3 {
                     let a = muzzle(i);
@@ -294,7 +300,7 @@ pub fn towers_fire(
             }
             TowerKind::Mortar => {
                 let a = muzzle(0);
-                let to = (m.p + m.vel * lead(d.kind, pos, m)) * vec3(1.0, 0.0, 1.0) - Vec3::Y * 0.2;
+                let to = (m.p + m.vel * lead(d.kind, pos, m)) * vec3(1.0, 0.0, 1.0) + Vec3::Y * (field.road_level(m.p) + 0.1);
                 commands.spawn((
                     Level,
                     Shell { from: a, to, t: 0.0, dur: flight(pos, m.p), damage: dmg, splash: d.splash + lv as f32 * 0.25, pierce: d.pierce, source: te },
@@ -343,7 +349,7 @@ pub fn towers_fire(
                 let dir = (m.p - a).normalize_or_zero();
                 let end = a + dir * range;
                 // Stop the visible beam at the ground.
-                let end = if dir.y < -0.01 { a + dir * ((a.y + 0.2) / -dir.y).min(range) } else { end };
+                let end = if dir.y < -0.01 { a + dir * ((a.y - field.road_level(m.p)) / -dir.y).min(range) } else { end };
                 fx.beam(a, end, 0.30, 0.34, Glow::Lance);
                 fx.beam(a, end, 0.11, 0.42, Glow::Tracer);
                 fx.ball(a, 0.42, 0.16, Glow::Lance);
@@ -399,6 +405,65 @@ pub fn show_upgrades(towers: Query<(&Tower, &Rig), Or<(Changed<Tower>, Added<Rig
                     *v = want;
                 }
             }
+        }
+    }
+}
+
+/// Everyone who climbs over a barricade is held back by the one that has the best grip on them.
+#[allow(clippy::type_complexity)]
+pub fn barricades(
+    time: Res<Time>,
+    field: Res<Field>,
+    mut bugs: Query<(&mut Bug, &Transform), Without<Tower>>,
+    mut towers: Query<(Entity, &mut Tower, &Rig, &Transform)>,
+    mut joints: Query<&mut Transform, (Without<Tower>, Without<Bug>)>,
+    mut sfx: MessageWriter<Sfx>,
+    mut fx: Fx,
+) {
+    let dt = time.delta_secs();
+    if dt == 0.0 {
+        return;
+    }
+    let mut rng = rand::rng();
+    let walls: Vec<_> = towers.iter().filter(|(_, t, ..)| t.kind == TowerKind::Barricade && t.born > 0.3).map(|(e, t, _, at)| (e, at.translation, t.level, t.range())).collect();
+    for (mut b, at) in &mut bugs {
+        if b.hp <= 0.0 || b.def().flying || walls.is_empty() {
+            b.caught = None;
+            continue;
+        }
+        let grip = walls
+            .iter()
+            .map(|&(e, p, level, range)| (e, p, snag(level, b.kind), b.reach_open(&field, at.translation, p), range))
+            .filter(|w| w.2 > 0.0 && w.3 < w.4)
+            .max_by(|x, y| x.2.total_cmp(&y.2).then(y.3.total_cmp(&x.3)));
+        let Some((e, p, strength, ..)) = grip else {
+            b.caught = None;
+            continue;
+        };
+        b.snag = (SNAG_TIME, strength);
+        let Ok((_, mut t, ..)) = towers.get_mut(e) else { continue };
+        t.busy = (t.busy + dt * 6.0 * b.def().radius.max(0.4)).min(1.0);
+        if b.caught != Some(e) {
+            b.caught = Some(e);
+            t.held += 1;
+            sfx.write(Sfx::at(Sound::Wire, p));
+            fx.burst(at.translation + Vec3::Y * 0.4, Glow::Tracer, 2, 2.2);
+        }
+        if rng.random_bool((dt as f64 * 2.5).min(1.0)) {
+            let q = at.translation + Vec3::new(rng.random_range(-0.4..0.4), 0.25, rng.random_range(-0.4..0.4));
+            fx.particle(q, Vec3::Y * 0.8, Glow::Dust, 0.7, (0.14, 0.45), 0.0);
+        }
+    }
+    let now = time.elapsed_secs();
+    for (_, mut t, rig, _) in &mut towers {
+        if t.kind != TowerKind::Barricade {
+            continue;
+        }
+        t.busy *= (-dt * 3.5).exp();
+        for (i, e) in rig.wires.iter().enumerate() {
+            let Ok(mut j) = joints.get_mut(*e) else { continue };
+            let w = now * (31.0 + i as f32 * 7.0);
+            j.rotation = Quat::from_euler(EulerRot::XYZ, w.sin() * 0.16 * t.busy, (w * 0.7).sin() * 0.03 * t.busy, (w * 0.83).cos() * 0.04 * t.busy);
         }
     }
 }
@@ -666,6 +731,47 @@ mod tests {
         let dealt = app.world().get::<Tower>(source).unwrap().dealt;
         assert_eq!(full - w.hp, dealt);
         (dealt, w.slow.0 > 0.0)
+    }
+
+    /// How fast a creature walks over a barricade of this level, as a share of its usual pace.
+    fn crossing(kind: BugKind, level: usize, dist: f32) -> f32 {
+        let field = Field::new(0);
+        let (p, _) = field.lanes[0].sample(dist);
+        let near = field.road.iter().copied().min_by(|a, b| cell_center(*a).distance(p).total_cmp(&cell_center(*b).distance(p))).unwrap();
+        let mut b = Bug::new(kind, 0, dist, 0.0, 1.0);
+        let walls = [(field.spot(TowerKind::Barricade, near), level, TowerKind::Barricade.def().range[level])];
+        for (at, level, range) in walls {
+            let s = snag(level, kind);
+            if s > 0.0 && b.reach_open(&field, p, at) < range {
+                b.snag = (SNAG_TIME, s);
+            }
+        }
+        b.pace()
+    }
+
+    #[test]
+    fn heavy_creatures_need_a_better_barricade() {
+        for (kind, pace) in [(BugKind::Nib, [0.5, 0.4, 0.3]), (BugKind::Bulwark, [1.0, 0.6, 0.4]), (BugKind::Cathedral, [1.0, 1.0, 0.5])] {
+            for (level, want) in pace.into_iter().enumerate() {
+                assert!((crossing(kind, level, 12.0) - want).abs() < 1e-5, "{kind:?} {level}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_buried_sexton_passes_under_the_wire() {
+        let (up, down) = Field::new(0).open[0][1];
+        assert_eq!(crossing(BugKind::Sexton, 0, (up + down) * 0.5), 0.5);
+        assert_eq!(crossing(BugKind::Sexton, 0, down + WORM_LEN + 2.0), 1.0);
+    }
+
+    #[test]
+    fn cold_and_wire_add_up_but_never_stop_anyone() {
+        let mut b = Bug::new(BugKind::Nib, 0, 0.0, 0.0, 1.0);
+        (b.slow, b.snag) = ((1.0, 0.38), (1.0, 0.50));
+        assert!((b.pace() - 0.31).abs() < 1e-5);
+        (b.slow, b.snag) = ((1.0, CRYO_SLOW[2]), (1.0, SNAG[2][0]));
+        assert_eq!(b.pace(), MIN_PACE);
     }
 
     #[test]

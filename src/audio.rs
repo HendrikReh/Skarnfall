@@ -28,6 +28,7 @@ pub enum Sound {
     Breach,
     Dig,
     Mine,
+    Wire,
     Roar,
     Choir,
     Alarm,
@@ -47,7 +48,7 @@ pub enum Sound {
 
 impl Sound {
     /// file, variants, volume, shortest gap between two plays, pitch wobble, how far it pushes the music down
-    const TABLE: [(Self, &'static str, u8, f32, f32, f32, f32); 29] = [
+    const TABLE: [(Self, &'static str, u8, f32, f32, f32, f32); 30] = [
         (Self::Rifle, "rifle", 3, 0.30, 0.10, 0.08, 0.0),
         (Self::Cannon, "cannon", 4, 0.34, 0.075, 0.06, 0.0),
         (Self::Mortar, "mortar", 3, 0.55, 0.12, 0.05, 0.10),
@@ -62,6 +63,7 @@ impl Sound {
         (Self::Breach, "breach", 2, 0.80, 0.35, 0.07, 0.35),
         (Self::Dig, "dig", 2, 0.42, 1.5, 0.08, 0.0),
         (Self::Mine, "mine", 3, 0.85, 0.09, 0.08, 0.25),
+        (Self::Wire, "wire", 3, 0.34, 0.22, 0.12, 0.0),
         (Self::Roar, "roar", 1, 0.90, 1.2, 0.06, 0.40),
         (Self::Choir, "choir", 1, 0.36, 0.9, 0.05, 0.0),
         (Self::Alarm, "alarm", 1, 0.75, 0.80, 0.0, 0.35),
@@ -80,7 +82,7 @@ impl Sound {
     ];
     /// Steady fire. It leaves some voices free, so that a big blast is never lost in it.
     fn chatter(self) -> bool {
-        matches!(self, Self::Rifle | Self::Cannon | Self::Squish | Self::Cryo | Self::Pop)
+        matches!(self, Self::Rifle | Self::Cannon | Self::Squish | Self::Cryo | Self::Pop | Self::Wire)
     }
 }
 const VOICES: usize = 56;

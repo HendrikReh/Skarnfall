@@ -74,7 +74,7 @@ figcaption { display: flex; align-items: center; gap: 20px; margin-top: 20px; co
 .towers img { width: 100%; height: 150px; object-fit: contain; margin-bottom: 14px; }
 .towers p { margin-top: 6px; font-size: 1rem; line-height: 1.5; color: var(--sand); }
 .towers .cost { color: var(--gold); font-weight: 700; margin-top: 2px; }
-.towers .tip { grid-column: 1 / -1; background: none; border-style: dashed; }
+.towers .tip { grid-column: span 3; background: none; border-style: dashed; display: grid; align-content: center; padding-left: 44px; }
 
 .split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: center; padding: 84px 0 0; }
 .flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
@@ -135,7 +135,7 @@ kbd { display: inline-block; min-width: 1.9em; text-align: center; background: v
   .intro > :first-child { align-self: center; }
   .actions, figcaption { margin-top: 0; }
 }
-@media (max-width: 1040px) { .towers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1040px) { .towers { grid-template-columns: repeat(2, minmax(0, 1fr)); } .towers .tip { grid-column: auto; padding-left: 20px; } }
 @media (max-width: 860px) {
   .hero, .split, .flip, .columns { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .hero { padding: 20px 0 56px; }

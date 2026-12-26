@@ -21,6 +21,7 @@ pub struct Rig {
     pub chain: Vec<Entity>,
     pub mounds: Vec<Entity>,
     pub mines: Vec<Entity>,
+    pub wires: Vec<Entity>,
     /// Parts that appear at level 2 and 3.
     pub upgrades: [Vec<Entity>; 2],
 }
@@ -40,7 +41,7 @@ pub fn attach_rig(
     let root = ready.entity;
     let mut rig = Rig::default();
     // Numbered nodes, sorted once all of them are known.
-    let mut numbered: [Vec<(String, Entity)>; 4] = default();
+    let mut numbered: [Vec<(String, Entity)>; 5] = default();
     for e in children.iter_descendants(root) {
         if let Ok(m) = mats.get(e) {
             if ghosts.contains(root) {
@@ -57,7 +58,7 @@ pub fn attach_rig(
             rig.yaw.push(e);
         } else if n == "pitch" {
             rig.pitch = Some(e);
-        } else if let Some(i) = ["muzzle_", "seg_", "mound_", "mine_"].iter().position(|k| n.starts_with(k)) {
+        } else if let Some(i) = ["muzzle_", "seg_", "mound_", "mine_", "wire_"].iter().position(|k| n.starts_with(k)) {
             numbered[i].push((n.into(), e));
         } else if n == "spin" {
             rig.spin = Some(e);
@@ -74,7 +75,7 @@ pub fn attach_rig(
             rig.wings.push((e, if w.ends_with('l') { -1.0 } else { 1.0 }, w.starts_with('b')));
         }
     }
-    [rig.muzzles, rig.chain, rig.mounds, rig.mines] = numbered.map(|mut v| {
+    [rig.muzzles, rig.chain, rig.mounds, rig.mines, rig.wires] = numbered.map(|mut v| {
         v.sort();
         v.into_iter().map(|(_, e)| e).collect()
     });

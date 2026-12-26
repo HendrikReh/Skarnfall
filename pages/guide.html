@@ -24,7 +24,7 @@
   </header>
   <main id="main" class="wrap text">
     <h1>Player’s guide</h1>
-    <p class="lead">The Skarn come out of the hive and walk to your lighthouse, the Beacon. Build towers beside the road, lay mines on it, and stop them before they arrive.</p>
+    <p class="lead">The Skarn come out of the hive and walk to your lighthouse, the Beacon. Build towers beside the road, lay mines and barbed wire on it, and stop them before they arrive.</p>
     <ul class="toc">
       <li><a href="#first">Your first map</a></li>
       <li><a href="#controls">Controls</a></li>
@@ -52,7 +52,7 @@
     <div class="scroll"><table>
       <thead><tr><th>Input</th><th>What it does</th></tr></thead>
       <tbody>
-        <tr><td><kbd>1</kbd> to <kbd>8</kbd>, or the build bar</td><td>Choose a tower. Click the ground to build it, hold <kbd>Shift</kbd> to build several.</td></tr>
+        <tr><td><kbd>1</kbd> to <kbd>9</kbd>, or the build bar</td><td>Choose a tower. Click the ground to build it, hold <kbd>Shift</kbd> to build several.</td></tr>
         <tr><td>Click a tower</td><td>Select it. <kbd>U</kbd> upgrades it, <kbd>T</kbd> changes its target, <kbd>X</kbd> sells it.</td></tr>
         <tr><td><kbd>Q</kbd></td><td>Aim Skyfire, then click where it should land</td></tr>
         <tr><td><kbd>E</kbd></td><td>Overclock all towers</td></tr>
@@ -87,18 +87,36 @@
         <tr><th>Meridian Lance</th><td>260 / 240 / 420</td><td>52 / 98 / 197</td><td>56 / 62 / 70</td><td class="wide">Bulwarks, Cathedrals, long straight roads</td></tr>
         <tr><th>Skyhook Battery</th><td>160 / 150 / 260</td><td>54 / 106 / 207</td><td>44 / 48 / 54</td><td class="wide">veils: 2.5 times the damage to flyers</td></tr>
         <tr><th>Minefield</th><td>90 / 80 / 150</td><td>28 / 55 / 111</td><td>4 / 5 / 6</td><td class="wide">Sextons, and anything else on foot</td></tr>
+        <tr><th>Barricade</th><td>70 / 80 / 120</td><td>none</td><td>5 / 6 / 6</td><td class="wide">holding creatures where your guns reach them</td></tr>
       </tbody>
     </table></div>
-    <p>A selected tower can aim at the first creature in line, the strongest, the closest or the last. <strong>First in line</strong> is the default.</p>
+    <p>A selected tower can aim at the first creature in line, the strongest, the closest or the last. <strong>First in line</strong> is the default. Hills, cliffs and rocks do not block a shot, and height does not change a range.</p>
     <h3 id="mines">The Minefield</h3>
-    <p>A Minefield is the only tower that goes on the road, and the road is the only place for it. Creatures walk right over it. When one does, the nearest mine goes off and hurts everything on or under the road around it. Flyers do not notice.</p>
+    <p>A Minefield goes on the road and nowhere else. Creatures walk right over it. When one does, the nearest mine goes off and hurts everything on or under the road around it. Flyers do not notice.</p>
     <ul>
       <li>It holds 3, 4 or 6 mines, depending on its level. A crowd can set off several in a row.</li>
       <li>The garrison puts down a new mine every 2.5, 2.1 or 1.7 seconds. The damage in the table counts on that supply; a full field does more at first.</li>
       <li>Mines do not choose, so there is no target to set.</li>
       <li>Everything on foot is hurt the same way, not only the Sexton. One blast can catch a whole pack of Nibs or Drudges. A Bulwark or a Cathedral walks on through, so back the mines up with towers.</li>
-      <li>Armour helps against mines, but only a little. Mines do not slow anyone down.</li>
+      <li>Armour helps against mines, but only a little. Mines do not slow anyone down. A Barricade does.</li>
     </ul>
+    <h3 id="barricade">The Barricade</h3>
+    <p>A Barricade lies across the road, and whatever walks there has to climb over it. It does no damage at all. It gives your guns more time. How much depends on what it is made of:</p>
+    <div class="scroll"><table class="num">
+      <thead><tr><th>Level</th><th>Slows most creatures by</th><th>A Bulwark by</th><th>A Cathedral by</th></tr></thead>
+      <tbody>
+        <tr><th>1, barbed wire</th><td>50%</td><td>not at all</td><td>not at all</td></tr>
+        <tr><th>2, steel hedgehogs</th><td>60%</td><td>40%</td><td>not at all</td></tr>
+        <tr><th>3, concrete teeth</th><td>70%</td><td>60%</td><td>50%</td></tr>
+      </tbody>
+    </table></div>
+    <ul>
+      <li>Creatures cannot break it, and it never wears out.</li>
+      <li>Two Barricades next to each other do not add up. The stronger one counts.</li>
+      <li>The cold of a Frostline does add up with it, but nobody ever stands still: a creature never drops below 20% of its usual speed.</li>
+      <li>Veils fly over it. A Sexton digs under it on the yellow squares and gets caught everywhere else.</li>
+    </ul>
+    <a href="assets/barricade.png"><img src="assets/barricade.png" alt="Drudges climb over barbed wire on the road and jam up behind it, while a Frostline beside the road sprays them with coolant." width="1440" height="900" loading="lazy"></a>
 
     <h2 id="skyfire">Skyfire and Overclock</h2>
     <p><strong>Skyfire</strong> burns everything on the ground and in the air inside its circle for a second and a half. It ignores armour and grows stronger with each wave, but it does not reach a Sexton that is underground. It is ready again after 55 seconds.</p>
@@ -127,7 +145,7 @@
       <li><strong>Above ground</strong> it is a creature like any other: every tower that hits the ground can hurt it, and so can Skyfire. As long as any part of it shows, it can be hit.</li>
       <li><strong>Underground</strong> only a Minefield can hurt it. Everything else stops aiming at it, and shells and missiles that are already on their way do nothing.</li>
       <li>A moving ridge of broken earth shows where it is.</li>
-      <li>It dives and comes up at the same places every time. Choose the Minefield in the build bar: the yellow squares on the road are the ones it passes underneath.</li>
+      <li>It dives and comes up at the same places every time. Choose the Minefield or the Barricade in the build bar: the yellow squares on the road are the ones it passes underneath.</li>
       <li>It always comes up for the last stretch before the Beacon.</li>
     </ul>
     <a href="assets/minefield.png"><img src="assets/minefield.png" alt="The Minefield is chosen in the build bar. Squares along the road show where it can go, and yellow ones where a Sexton digs. A Sexton crawls in the open at the first bend." width="1440" height="900" loading="lazy"></a>
@@ -165,6 +183,8 @@
       <li>Build at bends. A tower inside a bend covers the road twice.</li>
       <li>The panel at the top shows what comes next. Two or more Skyhooks before the first big flight of Veils save a lot of Beacon.</li>
       <li>Put a Frostline where your strongest towers already reach. Slowed creatures stay in range longer.</li>
+      <li>Put a Barricade on a stretch that several strong towers cover, not at the entrance. The time it buys is only worth something under fire.</li>
+      <li>Mortar shells and lightning like a crowd, and a Barricade makes one.</li>
       <li>Lay the first Minefield on Ochre Flats before wave 5, on a yellow square. That is when the first Sexton comes.</li>
       <li>Put strong towers where a Sexton is in the open, and mines where it is not.</li>
       <li>A mortar needs distance. It cannot hit anything closer than 14 m.</li>

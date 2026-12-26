@@ -1,9 +1,11 @@
 #!/bin/zsh
 # Bot-plays every map on every difficulty and prints one line each. Needs a release build.
+# SKARN_BIN names another copy of the program, so that you can go on building meanwhile.
 cd "$(dirname "$0")/.."
+bin=${SKARN_BIN:-./target/release/skarnfall}
 out=$(mktemp -d)
 for d in 0 1 2; do
-  for m in 0 1 2; do SKARN_BOT=$m:$d:5 ./target/release/skarnfall > "$out/$m$d.log" 2>&1 & done
+  for m in 0 1 2; do SKARN_BOT=$m:$d:5 "$bin" > "$out/$m$d.log" 2>&1 & done
   wait
 done
 for d in 0 1 2; do for m in 0 1 2; do

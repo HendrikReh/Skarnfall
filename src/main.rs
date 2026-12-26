@@ -1,5 +1,6 @@
 //! Skarnfall: Hold the Beacon. A tower defence game for Apple silicon Macs.
 
+mod about;
 mod audio;
 mod bugs;
 mod build;
@@ -8,6 +9,7 @@ mod data;
 mod dev;
 mod fx;
 mod game;
+mod land;
 mod rig;
 mod save;
 mod ui;
@@ -56,6 +58,7 @@ fn main() {
     .insert_resource(save)
     .insert_resource(run)
     .insert_resource(world::Field::new(0))
+    .init_resource::<land::Relief>()
     .init_resource::<world::Palette>()
     .init_resource::<world::CameraRig>()
     .init_resource::<build::Selection>()
@@ -83,6 +86,7 @@ fn main() {
                 game::wave_flow,
                 bugs::move_bugs,
                 bugs::bug_specials,
+                combat::barricades,
                 combat::towers_fire,
                 combat::projectiles,
                 combat::strikes,
@@ -101,6 +105,7 @@ fn main() {
                 combat::overclock_fx,
                 fx::animate_fx,
                 world::sweep_beacon,
+                land::drift,
                 world::light_camera,
                 world::drive_camera,
                 build::draw_selection,

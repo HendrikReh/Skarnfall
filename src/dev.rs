@@ -4,11 +4,13 @@
 //!   SKARN_BOT=map:difficulty:speed   play a map automatically and print the result (0..2 : 0..2 : 1..12)
 //!   SKARN_SHOTS=3,10,25              save the picture to shots/ at these real seconds, then quit
 //!                                    e2 means two seconds after the map is won or lost
-//!   SKARN_UI=select|place|mines|strike|pause   put the interface in a state worth photographing
+//!   SKARN_UI=select|select9|place|mines|wire|strike|pause|about   put the interface in a state worth photographing
 //!   SKARN_THEN=menu|next|retry|endless   what the bot presses 4 s after the map ends
 //!   SKARN_FILM=wave:delay:seconds    from that wave on, save 30 frames per second to shots/film-<tag>/
 //!   SKARN_CAM=x,z,yaw,distance[,turn]   fixed camera, turning by `turn` radians per second
 //!   SKARN_HOLD=1                     the bot leaves Skyfire and Overclock alone
+//!   SKARN_SET=9:4:3:2,1:7:5:1        the bot builds only this: number of the tower, cell, level
+//!   SKARN_SKIP=9                     the bot does without this tower, to see what it is worth
 //!   SKARN_BARE=1                     hide the interface
 //!   SKARN_SOUNDLOG=1                 print every sound as it would be played, for tools/mix_audio.py
 //!   SKARN_SAVE=1                     use the real progress file (set HOME to a scratch folder first)
@@ -41,6 +43,8 @@ pub struct Dev {
     cam: Vec<f32>,
     bare: bool,
     hold: bool,
+    set: Vec<(TowerKind, IVec2, usize)>,
+    plan: Vec<TowerKind>,
     canvas: Handle<Image>,
     pub log_sound: bool,
     started: bool,
@@ -82,7 +86,10 @@ impl Dev {
         let film = (film.len() == 3).then(|| Film { wave: film[0] as usize, delay: film[1], frames: (film[2] * FPS) as u32, shot: 0 });
         let (cam, bare) = (nums("SKARN_CAM"), std::env::var_os("SKARN_BARE").is_some());
         let var = |k| std::env::var(k).unwrap_or_default();
-        Self { bot, shots, end_shots, then: var("SKARN_THEN"), ui: var("SKARN_UI"), film, cam, bare, hold: std::env::var_os("SKARN_HOLD").is_some(), log_sound: std::env::var_os("SKARN_SOUNDLOG").is_some(), ..default() }
+        let skip = nums("SKARN_SKIP");
+        let plan = PLAN.into_iter().filter(|k| skip.iter().all(|s| TOWERS[*s as usize - 1].kind != *k)).collect();
+        let set = nums("SKARN_SET").chunks_exact(4).map(|v| (TOWERS[v[0] as usize - 1].kind, IVec2::new(v[1] as i32, v[2] as i32), v[3] as usize)).collect();
+        Self { bot, shots, end_shots, then: var("SKARN_THEN"), ui: var("SKARN_UI"), film, cam, bare, set, plan, hold: std::env::var_os("SKARN_HOLD").is_some(), log_sound: std::env::var_os("SKARN_SOUNDLOG").is_some(), ..default() }
     }
     pub fn active(&self) -> bool {
         self.bot.is_some() || !self.shots.is_empty() || !self.end_shots.is_empty()
@@ -108,6 +115,16 @@ fn best_cell(field: &Field, k: TowerKind) -> Option<IVec2> {
                 }
                 continue;
             }
+            if k == TowerKind::Barricade {
+                // In the open, where as many guns as possible can use the time.
+                let guns = field.towers.keys().filter(|t| !field.road.contains(t) && cell_center(**t).distance(cell_center(c)) < 7.0).count() as f32;
+                let company = field.towers.keys().filter(|t| field.road.contains(t) && (**t - c).abs().max_element() <= 2).count() as f32;
+                let s = guns + if field.tunnels.contains(&c) { 0.0 } else { 1.5 } - company * 5.0;
+                if best.is_none_or(|(b, _)| s > b) {
+                    best = Some((s, c));
+                }
+                continue;
+            }
             // Covering road is good; sitting near friends is a little better.
             let friends = field.towers.keys().filter(|t| (**t - c).abs().max_element() <= 3).count() as f32;
             let s = coverage(field, c, d.range[0], d.min_range) + friends * 0.6 + x as f32 * 0.02;
@@ -119,7 +136,7 @@ fn best_cell(field: &Field, k: TowerKind) -> Option<IVec2> {
     best.map(|b| b.1)
 }
 
-const PLAN: [TowerKind; 18] = [
+const PLAN: [TowerKind; 20] = [
     TowerKind::Muster,
     TowerKind::Autocannon,
     TowerKind::Muster,
@@ -130,10 +147,12 @@ const PLAN: [TowerKind; 18] = [
     TowerKind::Arc,
     TowerKind::Skyhook,
     TowerKind::Lance,
+    TowerKind::Barricade,
     TowerKind::Minefield,
     TowerKind::Mortar,
     TowerKind::Arc,
     TowerKind::Lance,
+    TowerKind::Barricade,
     TowerKind::Cryo,
     TowerKind::Skyhook,
     TowerKind::Autocannon,
@@ -201,10 +220,10 @@ pub fn bot(
             let later: Vec<f32> = dev.end_shots.drain(..).map(|s| now + s).collect();
             dev.shots.extend(later);
             println!("BOT RESULT map {} {:?}: {:?} beacon {} stars {} earned {}", run.map, run.difficulty, run.phase, run.beacon, run.stars(), run.earned);
-            let mut by: Vec<_> = towers.iter().map(|(_, t)| (t.dealt as u32, t.kills, t.def().name, t.level + 1, t.spent)).collect();
+            let mut by: Vec<_> = towers.iter().map(|(_, t)| (t.dealt as u32, t.kills, t.def().name, t.level + 1, t.spent, t.held)).collect();
             by.sort_by(|a, b| b.cmp(a));
-            for (d, k, n, l, s) in by {
-                println!("    {n:16} L{l} damage {d:7} kills {k:4} per ore {:.1}", d as f32 / s as f32);
+            for (d, k, n, l, s, h) in by {
+                println!("    {n:16} L{l} damage {d:7} kills {k:4} per ore {:.1}{}", d as f32 / s as f32, if h > 0 { format!(" held {h}") } else { default() });
             }
         }
         if dev.shots.is_empty() && dev.done_at.is_some_and(|t| now > t) {
@@ -218,18 +237,33 @@ pub fn bot(
     }
     dev.think = 0.6;
     let n = towers.iter().len();
+    if !dev.set.is_empty() {
+        run.ore = run.ore.max(9999);
+        for &(k, c, level) in &dev.set {
+            match field.towers.get(&c).and_then(|e| towers.get(*e).ok()) {
+                None => _ = out.write(Action::Place(k, c)),
+                Some((e, t)) if t.level + 1 < level => _ = out.write(Action::Upgrade(e)),
+                _ => {}
+            }
+        }
+        if run.phase == Phase::Prep(None) {
+            out.write(Action::CallWave);
+        }
+        return;
+    }
     // Expand along the plan, upgrading what exists every few towers.
     let up = towers.iter().filter_map(|(e, t)| t.upgrade_cost().map(|c| (c, e))).min_by_key(|u| u.0);
-    let want_up = n >= 4 && (n % 3 == 0 || n >= PLAN.len()) && towers.iter().map(|(_, t)| t.level).sum::<usize>() < n;
-    if let (true, Some((c, e))) = (want_up || n >= PLAN.len(), up) {
+    let want_up = n >= 4 && (n % 3 == 0 || n >= dev.plan.len()) && towers.iter().map(|(_, t)| t.level).sum::<usize>() < n;
+    if let (true, Some((c, e))) = (want_up || n >= dev.plan.len(), up) {
         if run.ore >= c {
             out.write(Action::Upgrade(e));
         }
-    } else if n < PLAN.len() {
-        let k = PLAN[n];
+    } else if n < dev.plan.len() {
+        let k = dev.plan[n];
         if run.ore >= k.def().cost[0]
             && let Some(c) = best_cell(&field, k)
         {
+            println!("BOT builds {} at {} {}", k.def().name, cell_center(c).x, cell_center(c).z);
             out.write(Action::Place(k, c));
         }
     }
@@ -252,17 +286,23 @@ pub fn bot(
     }
 }
 
-pub fn shots(time: Res<Time<Real>>, mut dev: ResMut<Dev>, mut commands: Commands, mut exit: MessageWriter<AppExit>, towers: Query<Entity, With<Tower>>, mut selection: ResMut<Selection>, run: Res<Run>, mut act: MessageWriter<Action>, mut last: Local<f32>, mut n: Local<usize>) {
+pub fn shots(time: Res<Time<Real>>, mut dev: ResMut<Dev>, mut commands: Commands, mut exit: MessageWriter<AppExit>, towers: Query<(Entity, &Tower)>, mut selection: ResMut<Selection>, run: Res<Run>, mut act: MessageWriter<Action>, mut last: Local<f32>, mut n: Local<usize>) {
     let now = time.elapsed_secs();
+    if run.demo && !run.about && dev.ui == "about" && now > 2.0 {
+        act.write(Action::About(true));
+    }
     if !run.demo {
         match dev.ui.as_str() {
-            "select" => {
-                if let (Selection::None, Some(e)) = (*selection, towers.iter().next()) {
+            // `select` takes any tower, `select9` one of the ninth kind.
+            s if s.starts_with("select") => {
+                let kind = s[6..].parse::<usize>().ok().map(|n| TOWERS[n - 1].kind);
+                if let (Selection::None, Some((e, _))) = (*selection, towers.iter().find(|(_, t)| kind.is_none_or(|k| t.kind == k))) {
                     *selection = Selection::Tower(e);
                 }
             }
             "place" => *selection = Selection::Placing(TowerKind::Autocannon),
             "mines" => *selection = Selection::Placing(TowerKind::Minefield),
+            "wire" => *selection = Selection::Placing(TowerKind::Barricade),
             "strike" => *selection = Selection::Strike,
             "pause" if now > 5.0 && !run.paused => {
                 act.write(Action::Pause);
