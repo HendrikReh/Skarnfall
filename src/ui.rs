@@ -436,6 +436,7 @@ fn about_dialog(p: &mut ChildSpawnerCommands, graphics: Option<&RenderAdapterInf
         });
         p.spawn(col(2.0)).with_children(|p| {
             p.spawn(text(about::COPYRIGHT, bold(14.0), CREAM));
+            p.spawn(text(about::LICENCE, body(13.0), CREAM));
             p.spawn(text(about::THANKS, body(13.0), MUTED));
         });
         p.spawn(row(10.0)).with_children(|p| wide(p, "Close", Action::About(false), true));

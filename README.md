@@ -96,3 +96,12 @@ SKARN_BOT=1:1:4 SKARN_SHOTS=30,60 cargo run --release
 ```
 
 All options are listed at the top of `src/dev.rs`.
+
+## Licence
+
+© 2026 Hendrik Reh. The source is public, and the game is free for noncommercial use under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md). You may play it, read it, change it and share it, with or without your
+changes, as long as nobody makes money with it. Pass the licence and its "Required Notice" line on with every copy. This
+covers everything in this repository: code, models, pictures, sounds, music and texts.
+
+Bevy and the other libraries the build downloads have their own licences.

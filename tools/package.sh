@@ -11,6 +11,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/release/skarnfall "$app/Contents/MacOS/Skarnfall"
 cp -R assets "$app/Contents/Resources/assets"
+cp LICENSE.md "$app/Contents/Resources/"
 find "$app" -name .DS_Store -delete
 
 set=$(mktemp -d)/Skarnfall.iconset
@@ -46,6 +47,7 @@ cat > "$app/Contents/Resources/Credits.html" <<P
 <meta charset="utf-8">
 <div style="font: 11px -apple-system; text-align: center">
 <p>$(about TAGLINE)</p>
+<p>$(about LICENCE)</p>
 <p>$(about ENGINE)<br>$(about THANKS)</p>
 <p><a href="https://hendrikreh.github.io/Skarnfall/">hendrikreh.github.io/Skarnfall</a></p>
 </div>

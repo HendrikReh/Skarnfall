@@ -5,6 +5,7 @@ use bevy::render::renderer::RenderAdapterInfo;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const TAGLINE: &str = "Hold the Beacon. A tower defence game for Apple silicon Macs.";
 pub const COPYRIGHT: &str = "© 2026 Hendrik Reh";
+pub const LICENCE: &str = "Free for noncommercial use under the PolyForm Noncommercial License 1.0.0.";
 pub const ENGINE: &str = "Bevy 0.20.1, written in Rust";
 pub const THANKS: &str = "Bevy is open source, licensed under MIT or Apache 2.0.";
 
@@ -44,11 +45,19 @@ mod tests {
         assert_eq!(product_version("nothing here"), None);
     }
 
+    #[test]
+    fn the_licence_is_the_one_in_the_repository() {
+        let file = include_str!("../LICENSE.md");
+        assert!(LICENCE.contains(file.lines().find_map(|l| l.strip_prefix("# ")).unwrap()));
+        assert!(file.starts_with(&format!("Required Notice: {}", COPYRIGHT.replace('©', "Copyright"))));
+        assert_eq!(env!("CARGO_PKG_LICENSE"), "PolyForm-Noncommercial-1.0.0");
+    }
+
     /// The package script takes these lines from this file, so they have to keep their form.
     #[test]
     fn the_package_script_finds_the_texts() {
         let (me, script) = (include_str!("about.rs"), include_str!("../tools/package.sh"));
-        for (name, value) in [("TAGLINE", TAGLINE), ("COPYRIGHT", COPYRIGHT), ("ENGINE", ENGINE), ("THANKS", THANKS)] {
+        for (name, value) in [("TAGLINE", TAGLINE), ("COPYRIGHT", COPYRIGHT), ("LICENCE", LICENCE), ("ENGINE", ENGINE), ("THANKS", THANKS)] {
             assert!(me.contains(&format!("\npub const {name}: &str = \"{value}\";\n")), "{name} moved");
             assert!(script.contains(&format!("$(about {name})")), "package.sh does not use {name}");
         }

@@ -1,10 +1,11 @@
 [package]
 name = "skarnfall"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 rust-version = "1.97.1"
 description = "Skarnfall: Hold the Beacon - a native macOS tower defence game"
 repository = "https://github.com/HendrikReh/Skarnfall"
+license = "PolyForm-Noncommercial-1.0.0"
 publish = false
 
 [dependencies]
