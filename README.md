@@ -5,14 +5,14 @@
 A 3D tower defence game for Apple silicon Macs, written in Rust with [Bevy](https://bevy.org) 0.20.
 
 The Skarn grow crystal ore on their backs and cannot leave a light alone. You run the garrison around a lighthouse, on
-whatever budget the Compact had left over. Seven towers, seven kinds of creature, three maps with 41 waves, and endless
+whatever budget the Compact had left over. Eight towers, eight kinds of creature, three maps with 41 waves, and endless
 waves after that.
 
 ![The Undercroft: a Cathedral, a huge creature with glowing crystals, walks towards the towers](docs/screenshots/undercroft.png)
 
 | Ochre Flats | Pale Shelf |
 | --- | --- |
-| ![One road across an orange plain, with towers firing at a column of Skarn](docs/screenshots/ochre-flats.png) | ![Two roads across a blue ice field](docs/screenshots/pale-shelf.png) |
+| ![One road across an orange plain; a Sexton, a huge worm, crawls towards the towers](docs/screenshots/ochre-flats.png) | ![Two roads across a blue ice field, with three Sextons on one and two armoured Bulwarks on the other](docs/screenshots/pale-shelf.png) |
 | **Menu** | **Tower panel** |
 | ![Main menu with three maps, difficulty, volume and an overview of the creatures](docs/screenshots/menu.png) | ![A selected tower with its range, damage, target, upgrade and selling price](docs/screenshots/tower-panel.png) |
 
@@ -41,7 +41,7 @@ Developed and tested on macOS 27.3 with an M4 Pro.
 
 | Input | Does |
 | --- | --- |
-| 1 to 7, or the build bar | Choose a tower; click to place it, Shift-click to place several |
+| 1 to 8, or the build bar | Choose a tower; click to place it, Shift-click to place several. Minefields go on the road, everything else beside it |
 | Click a tower | Select it: U upgrades, T changes the target, X sells |
 | Q | Skyfire, a strike from orbit that you aim |
 | E | Overclock, every tower fires faster for 9 seconds |
@@ -75,6 +75,8 @@ Blender -b --factory-startup -P tools/build_models.py -- assets/models
 Blender -b --factory-startup -P tools/render_icons.py -- assets/icons tools/icon.png
 Blender -b --factory-startup -P tools/build_audio.py -- assets/audio
 ```
+
+Add names to rebuild only some of them, for example `-- assets/models sexton tower_mines`.
 
 ## Test
 

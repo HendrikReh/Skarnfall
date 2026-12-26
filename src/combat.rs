@@ -58,11 +58,14 @@ pub struct Tower {
     recoil: f32,
     target: Option<Entity>,
     pub born: f32,
+    /// Minefield: which mines are live, one bit each, and progress on the next one.
+    pub armed: u8,
+    relay: f32,
 }
 
 impl Tower {
     pub fn new(kind: TowerKind, cell: IVec2) -> Self {
-        Self { kind, cell, level: 0, aim: default(), spent: kind.def().cost[0], kills: 0, dealt: 0.0, cd: 0.3, barrel: 0, recoil: 0.0, target: None, born: 0.0 }
+        Self { kind, cell, level: 0, aim: default(), spent: kind.def().cost[0], kills: 0, dealt: 0.0, cd: 0.3, barrel: 0, recoil: 0.0, target: None, born: 0.0, armed: 0xff, relay: 0.0 }
     }
     pub fn def(&self) -> &'static TowerDef {
         self.kind.def()
@@ -85,12 +88,14 @@ pub struct Hit {
     pub pierce: f32,
     pub slow: f32,
     pub source: Option<Entity>,
+    /// Mines reach what is underground. Nothing else does.
+    pub mine: bool,
 }
 
 pub fn apply_hits(mut hits: MessageReader<Hit>, mut bugs: Query<&mut Bug>, mut towers: Query<&mut Tower>) {
     for h in hits.read() {
         let Ok(mut b) = bugs.get_mut(h.target) else { continue };
-        if b.hp <= 0.0 {
+        if b.hp <= 0.0 || (b.under && !h.mine) {
             continue;
         }
         if h.slow > 0.0 {
@@ -122,12 +127,14 @@ pub fn towers_fire(
     mut commands: Commands,
     run: Res<Run>,
     models: Res<Models>,
+    field: Res<Field>,
     bugs: Query<(Entity, &Bug, &Transform), Without<Tower>>,
     mut towers: Query<(Entity, &mut Tower, &Rig, &mut Transform)>,
     mut joints: Query<&mut Transform, (Without<Tower>, Without<Bug>)>,
     globals: Query<&GlobalTransform>,
     mut hits: MessageWriter<Hit>,
     mut sfx: MessageWriter<Sfx>,
+    mut shake: ResMut<CameraRig>,
     mut fx: Fx,
 ) {
     let dt = time.delta_secs();
@@ -137,7 +144,7 @@ pub fn towers_fire(
     let mut rng = rand::rng();
     let marks: Vec<Mark> = bugs
         .iter()
-        .filter(|(_, b, _)| b.hp > 0.0)
+        .filter(|(_, b, _)| b.hp > 0.0 && !b.under)
         .map(|(e, b, t)| Mark { e, p: aim_point(b, t), vel: b.vel, remaining: b.remaining, hp: b.hp, flying: b.def().flying, radius: b.def().radius })
         .collect();
 
@@ -151,6 +158,43 @@ pub fn towers_fire(
         root.scale = Vec3::splat(if k < 1.0 { 1.0 + (k * PI).sin() * 0.16 - (1.0 - k).powi(3) * 0.8 } else { 1.0 });
 
         let range = tw.range();
+        let rush = if run.overclock > 0.0 { 1.6 } else { 1.0 };
+        if d.kind == TowerKind::Minefield {
+            tw.cd -= dt;
+            let live: Vec<usize> = (0..MINES[lv]).filter(|i| tw.armed & (1 << i) != 0).collect();
+            if live.len() == MINES[lv] {
+                tw.relay = 0.0;
+            } else {
+                tw.relay += dt * rush * d.rate[lv];
+                if tw.relay >= 1.0 {
+                    tw.relay = 0.0;
+                    let next = (0..MINES[lv]).find(|i| !live.contains(i)).unwrap_or(0);
+                    tw.armed |= 1 << next;
+                }
+            }
+            if tw.cd > 0.0 || tw.born < 0.5 || live.is_empty() {
+                continue;
+            }
+            let walkers = || bugs.iter().filter(|(_, b, _)| b.hp > 0.0 && !b.def().flying);
+            let Some((_, b, t)) = walkers().find(|(_, b, t)| b.reach(&field, t.translation, pos) < range + b.def().radius * 0.5) else { continue };
+            // The live mine closest to whoever stepped in.
+            let place = |i: usize| rig.mines.get(i).and_then(|e| joints.get(*e).ok()).map_or(pos, |j| pos + j.translation);
+            let Some((i, p)) = live.iter().map(|&i| (i, place(i))).min_by(|x, y| b.reach(&field, t.translation, x.1).total_cmp(&b.reach(&field, t.translation, y.1))) else { continue };
+            tw.armed &= !(1 << i);
+            tw.cd = MINE_GAP;
+            for (e, b, t) in walkers() {
+                let dist = b.reach(&field, t.translation, p) - b.def().radius * 0.5;
+                if dist < d.splash {
+                    let fall = 1.0 - 0.5 * (dist / d.splash).max(0.0);
+                    hits.write(Hit { target: e, amount: d.damage[lv] * fall, pierce: d.pierce, slow: 0.0, source: Some(te), mine: true });
+                }
+            }
+            fx.blast(p, 1.25);
+            fx.spout(p, 16, 8.0);
+            shake.shake = (shake.shake + 0.09).min(0.5);
+            sfx.write(Sfx::at(Sound::Mine, p));
+            continue;
+        }
         let ok = |m: &Mark| {
             let dist = m.p.xz().distance(pos.xz());
             (if m.flying { d.air } else { d.ground }) && dist <= range + m.radius * 0.5 && dist >= d.min_range
@@ -166,7 +210,6 @@ pub fn towers_fire(
         let target = marks.iter().filter(|m| ok(m)).max_by(|a, b| score(a).total_cmp(&score(b)));
         tw.target = target.map(|m| m.e);
 
-        let rush = if run.overclock > 0.0 { 1.6 } else { 1.0 };
         tw.cd -= dt * rush;
         tw.recoil = (tw.recoil - dt * 5.0).max(0.0);
         if let Some(s) = rig.spin
@@ -222,9 +265,10 @@ pub fn towers_fire(
             let n = rig.muzzles.len().max(1);
             rig.muzzles.get(i % n).and_then(|e| globals.get(*e).ok()).map_or(pos + Vec3::Y, |g| g.translation())
         };
-        let hit = |target: Entity, amount: f32, slow: f32| Hit { target, amount, pierce: d.pierce, slow, source: Some(te) };
+        let hit = |target: Entity, amount: f32, slow: f32| Hit { target, amount, pierce: d.pierce, slow, source: Some(te), mine: false };
         let dmg = d.damage[lv];
         match d.kind {
+            TowerKind::Minefield => {}
             TowerKind::Muster => {
                 for i in 0..3 {
                     let a = muzzle(i);
@@ -359,6 +403,18 @@ pub fn show_upgrades(towers: Query<(&Tower, &Rig), Or<(Changed<Tower>, Added<Rig
     }
 }
 
+/// Spent mines disappear until the garrison has put new ones down.
+pub fn show_mines(time: Res<Time>, towers: Query<(&Tower, &Rig)>, mut joints: Query<&mut Transform, Without<Tower>>) {
+    let k = 1.0 - (-time.delta_secs() * 9.0).exp();
+    for (t, rig) in towers.iter().filter(|(t, _)| t.kind == TowerKind::Minefield) {
+        for (i, e) in rig.mines.iter().enumerate() {
+            let Ok(mut j) = joints.get_mut(*e) else { continue };
+            let live = i < MINES[t.level] && t.armed & (1 << i) != 0;
+            j.scale = if live { j.scale.lerp(Vec3::ONE, k) } else { Vec3::splat(0.001) };
+        }
+    }
+}
+
 // ---------------------------------------------------------------- projectiles
 
 #[derive(Component)]
@@ -409,7 +465,7 @@ pub fn projectiles(
                 let dist = bt.translation.xz().distance(s.to.xz()) - b.def().radius * 0.5;
                 if !b.def().flying && dist < s.splash {
                     let fall = 1.0 - 0.5 * (dist / s.splash).max(0.0);
-                    hits.write(Hit { target: o, amount: s.damage * fall, pierce: s.pierce, slow: 0.0, source: Some(s.source) });
+                    hits.write(Hit { target: o, amount: s.damage * fall, pierce: s.pierce, slow: 0.0, source: Some(s.source), mine: false });
                 }
             }
             fx.blast(s.to, s.splash);
@@ -427,7 +483,8 @@ pub fn projectiles(
     let mut rng = rand::rng();
     for (e, mut m, mut t) in &mut missiles {
         m.age += dt;
-        if let Ok((_, b, bt)) = bugs.get(m.target) {
+        // A target that dives leaves the missile with the place where it was last seen.
+        if let Some((_, b, bt)) = bugs.get(m.target).ok().filter(|(_, b, _)| !b.under) {
             m.last = aim_point(b, bt);
         }
         let to = m.last - t.translation;
@@ -437,7 +494,7 @@ pub fn projectiles(
             for (o, b, bt) in &bugs {
                 if aim_point(b, bt).distance(p) < m.splash + b.def().radius * 0.6 {
                     let k = if b.def().flying { SKYHOOK_AIR_BONUS } else { 1.0 };
-                    hits.write(Hit { target: o, amount: m.damage * k, pierce: m.pierce, slow: 0.0, source: Some(m.source) });
+                    hits.write(Hit { target: o, amount: m.damage * k, pierce: m.pierce, slow: 0.0, source: Some(m.source), mine: false });
                 }
             }
             fx.ball(p, 0.6, 0.12, Glow::Fire);
@@ -542,7 +599,7 @@ pub fn strikes(
             let dmg = 34.0 * run.hp_mult(run.wave.saturating_sub(1));
             for (o, b, bt) in &bugs {
                 if bt.translation.xz().distance(p.xz()) < STRIKE_RADIUS + b.def().radius * 0.4 {
-                    hits.write(Hit { target: o, amount: dmg, pierce: 1.0, slow: 0.35, source: None });
+                    hits.write(Hit { target: o, amount: dmg, pierce: 1.0, slow: 0.35, source: None, mine: false });
                 }
             }
             fx.burst(p + Vec3::Y * 0.2, Glow::Fire, 9, 9.0);
@@ -589,3 +646,37 @@ pub fn coverage(field: &Field, cell: IVec2, range: f32, min: f32) -> f32 {
 }
 
 pub const FLAT: f32 = FRAC_PI_2;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One worm, one tower, one hit. Returns the damage done and whether it was slowed.
+    fn strike(under: bool, mine: bool) -> (f32, bool) {
+        let mut app = App::new();
+        app.add_message::<Hit>().add_systems(Update, apply_hits);
+        let mut worm = Bug::new(BugKind::Sexton, 0, 10.0, 0.0, 1.0);
+        worm.under = under;
+        let full = worm.hp;
+        let target = app.world_mut().spawn(worm).id();
+        let source = app.world_mut().spawn(Tower::new(TowerKind::Minefield, IVec2::ZERO)).id();
+        app.world_mut().write_message(Hit { target, amount: 50.0, pierce: 1.0, slow: 0.5, source: Some(source), mine });
+        app.update();
+        let w = app.world().get::<Bug>(target).unwrap();
+        let dealt = app.world().get::<Tower>(source).unwrap().dealt;
+        assert_eq!(full - w.hp, dealt);
+        (dealt, w.slow.0 > 0.0)
+    }
+
+    #[test]
+    fn only_mines_reach_underground() {
+        assert_eq!(strike(true, false), (0.0, false));
+        assert_eq!(strike(true, true), (50.0, true));
+    }
+
+    #[test]
+    fn above_ground_it_is_like_any_other() {
+        assert_eq!(strike(false, false), (50.0, true));
+        assert_eq!(strike(false, true), (50.0, true));
+    }
+}

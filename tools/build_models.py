@@ -5,6 +5,9 @@
 Conventions the game relies on:
   * models face +Y in Blender, which becomes -Z (forward) in Bevy
   * bug legs are nodes called leg_l0.. / leg_r0.., wings wing_l / wing_r, pivoted at the joint
+  * the sandworm is a chain of nodes seg_0 (head) to seg_8 (tail), each facing +Y around its own
+    centre; the game bends the chain along the road. mound_0..2 are the earth it pushes up
+  * minefields have nodes mine_0.., hidden when spent
   * turrets have `yaw` > `pitch` > `muzzle*` nodes; `lvl2*` / `lvl3*` nodes appear when upgraded
 """
 import math
@@ -43,11 +46,14 @@ MATS = {
     "shell_lt": ((0.15, 0.13, 0.155), 0.2, 0.5, None, 0, 1),
     "shell_rust": ((0.23, 0.085, 0.05), 0.15, 0.5, None, 0, 1),
     "flesh": ((0.30, 0.10, 0.13), 0.0, 0.55, None, 0, 1),
+    "hide": ((0.34, 0.235, 0.15), 0.05, 0.62, None, 0, 1),
+    "hide_dk": ((0.15, 0.10, 0.075), 0.1, 0.55, None, 0, 1),
     "x_cyan": ((0.2, 0.9, 1.0), 0.0, 0.15, (0.05, 0.75, 1.0), 6, 1),
     "x_amber": ((1.0, 0.6, 0.15), 0.0, 0.15, (1.0, 0.40, 0.04), 6, 1),
     "x_green": ((0.5, 1.0, 0.25), 0.0, 0.15, (0.30, 1.0, 0.08), 6, 1),
     "x_violet": ((0.7, 0.4, 1.0), 0.0, 0.15, (0.50, 0.14, 1.0), 7, 1),
     "x_rose": ((1.0, 0.5, 0.7), 0.0, 0.15, (1.0, 0.16, 0.42), 7, 1),
+    "x_sulphur": ((1.0, 0.92, 0.25), 0.0, 0.15, (1.0, 0.80, 0.05), 6, 1),
     "x_white": ((1.0, 0.95, 0.9), 0.0, 0.15, (1.0, 0.78, 0.60), 10, 1),
     "wing": ((0.62, 0.38, 0.95), 0.0, 0.25, (0.30, 0.08, 0.60), 1.2, 0.5),
     "sac": ((1.0, 0.42, 0.10), 0.0, 0.2, (1.0, 0.26, 0.03), 2.2, 0.82),
@@ -429,6 +435,62 @@ def cathedral():
             p.tube("shell", [kn, kn.lerp(ft, 0.4) + Vector((s * 0.14, 0, 0)), ft], [0.16, 0.18, 0.04], 9)
 
 
+def toward(d):
+    """Rotation in degrees that points local +Z along d."""
+    return tuple(math.degrees(a) for a in Vector(d).to_track_quat("Z", "Y").to_euler())
+
+
+SEGMENTS, SEGMENT_STEP = 9, 0.56
+
+
+def sexton():
+    """A worm of overlapping plates behind a round, crystal-toothed maw. No eyes; it listens."""
+    b = Part("body")
+    rnd = random.Random(19)
+    fwd = (-90, 0, 0)
+    h = Part("seg_0", (0, 0, 0), b)
+    h.lathe("hide_dk", [(0.36, -0.46), (0.47, -0.22), (0.50, 0.04), (0.46, 0.24), (0.37, 0.30), (0.31, 0.16), (0.27, -0.10)], rot=fwd, seg=22)
+    h.cyl("x_sulphur", 0.275, 0.03, (0, -0.09, 0), fwd, seg=22)
+    for i in range(7):  # lips: thick plates that fold back when it bites
+        a = TAU * i / 7 + math.pi / 2
+        o = Vector((math.cos(a), 0, math.sin(a)))
+        t = Vector((-math.sin(a), 0, math.cos(a)))
+        h.sheet("hide", [tuple(v) for v in (o * 0.47 - t * 0.20 + Vector((0, -0.16, 0)), o * 0.47 + t * 0.20 + Vector((0, -0.16, 0)), o * 0.54 + t * 0.15 + Vector((0, 0.24, 0)),
+                                            o * 0.50 + Vector((0, 0.46, 0)), o * 0.54 - t * 0.15 + Vector((0, 0.24, 0)))], 0.05)
+    for ring, (n, r, y, size) in enumerate(((12, 0.385, 0.24, 0.30), (9, 0.27, 0.04, 0.22))):
+        for i in range(n):
+            a = TAU * (i + 0.5 * ring) / n
+            h.crystal("x_white" if ring else "x_sulphur", 0.045, size, (r * math.cos(a), y, r * math.sin(a)), toward((-0.62 * math.cos(a), 1, -0.62 * math.sin(a))), 5)
+    for a in (35, 63, 90, 117, 145):  # crest
+        r = math.radians(a)
+        o = Vector((math.cos(r), 0, math.sin(r)))
+        h.crystal("x_sulphur", 0.06, 0.40 if a == 90 else 0.30, o * 0.42 + Vector((0, -0.24, 0)), toward(o + Vector((0, -1.1, 0))), 5)
+    for k in range(1, SEGMENTS):
+        y = -k * SEGMENT_STEP
+        t = (k - 1) / (SEGMENTS - 2)
+        r = 0.50 - 0.05 * math.cos(t * 5) - 0.27 * t ** 2.2
+        p = Part(f"seg_{k}", (0, y, 0), b)
+        p.lathe("hide" if k % 2 else "hide_dk", [(r * 0.62, -0.42), (r * 1.03, -0.36), (r * 1.08, -0.26), (r * 0.98, 0.06), (r * 0.80, 0.40)], (0, y, 0), fwd, 20)
+        p.lathe("shell", [(r * 0.98, -0.02), (r * 1.05, 0.02), (r * 0.98, 0.06)], (0, y, 0), fwd, 20)
+        for a in ((90,) if k % 2 else (62, 118)):
+            q = math.radians(a)
+            o = Vector((math.cos(q), 0, math.sin(q)))
+            p.crystal("x_sulphur", r * 0.15, r * 0.95, Vector((0, y - 0.10, 0)) + o * r * 0.86, toward(o + Vector((rnd.uniform(-0.1, 0.1), -0.75, 0))), 5)
+        for s in (-1, 1):  # digging bristles
+            for dz in (-0.35, 0.12):
+                p.tube("shell_lt", [(s * r * 0.92, y - 0.04, dz * r), (s * (r + 0.13), y - 0.16, dz * r - 0.03), (s * (r + 0.17), y - 0.36, dz * r - 0.07)], [0.05, 0.038, 0.006], 6)
+        if k == SEGMENTS - 1:
+            p.crystal("x_sulphur", 0.09, 0.62, (0, y - 0.36, 0), toward((0, -1, 0.12)), 6)
+    for k in range(3):  # the furrow it leaves; tinted per map like other rock
+        m = Part(f"mound_{k}", (0, 0, 0), b)
+        m.rock("rock_dk", 0.62, (0, 0, -0.10), (1.0, 1.15, 0.52), 60 + k, 0.4)
+        for i in range(9):
+            a = TAU * i / 9 + rnd.uniform(-0.25, 0.25)
+            d = rnd.uniform(0.40, 0.72)
+            m.box("rock_dk", (rnd.uniform(0.20, 0.36), rnd.uniform(0.26, 0.44), 0.09), (d * math.cos(a), d * 1.1 * math.sin(a), 0.10 + 0.20 * (0.75 - d)),
+                  (rnd.uniform(10, 34) * math.sin(a), -rnd.uniform(10, 34) * math.cos(a), math.degrees(a)), 0.02)
+
+
 # --------------------------------------------------------------------------- the Compact
 
 
@@ -686,6 +748,39 @@ def tower_skyhook():
     l3.ball("lamp", 0.04, (0, -0.30, 1.76), seg=8, rings=6)
 
 
+MINES = [(-0.40, 0.42), (0.46, 0.08), (-0.16, -0.46), (0.34, 0.66), (0.44, -0.60), (-0.68, -0.08)]
+
+
+def tower_mines():
+    """Lies on the road, so it has no foundation: flags at the corners, the rest is up to you."""
+    b = Part("base")
+    for i, (x, y) in enumerate(((-0.92, 0.92), (0.92, 0.92), (0.92, -0.92), (-0.92, -0.92))):
+        b.cyl("steel", 0.026, 0.72, (x, y, 0), (0, 4 if x > 0 else -4, 0), seg=8)
+        z = 0.44
+        b.sheet("orange", [(x, y, z), (x - math.copysign(0.32, x), y, z + 0.12), (x, y, z + 0.25)], 0.014, Matrix.Identity(4))
+    b.box("enamel", (0.20, 0.16, 0.20), (-0.90, 0.66, 0.10), (0, 0, 8), 0.02)
+    b.box("orange", (0.205, 0.165, 0.045), (-0.90, 0.66, 0.15), (0, 0, 8), 0.008)
+    b.ball("lamp", 0.035, (-0.90, 0.66, 0.225), seg=8, rings=6)
+    for i, (x, y) in enumerate(MINES):
+        m = Part(f"mine_{i}", (x, y, 0), b)
+        m.cyl("enamel", 0.245, 0.085, (x, y, 0), seg=18, bevel=0.025)
+        m.lathe("orange", [(0.225, 0), (0.258, 0.018), (0.225, 0.036)], (x, y, 0.025), seg=18)
+        m.cyl("gun", 0.105, 0.04, (x, y, 0.08), seg=14, bevel=0.01)
+        m.ball("visor", 0.05, (x, y, 0.125), (1, 1, 0.8), seg=10, rings=6)
+        for k in range(3):
+            a = TAU * k / 3 + i
+            m.cyl("steel", 0.011, 0.13, (x + 0.09 * math.cos(a), y + 0.09 * math.sin(a), 0.08), (-24 * math.sin(a), 24 * math.cos(a), 0), seg=6)
+    # Geophones: they hear what the garrison cannot.
+    l2 = Part("lvl2_ears", (0, 0, 0), b)
+    for x, y in ((0.92, 0.55), (-0.92, -0.55)):
+        l2.cyl("steel", 0.03, 0.30, (x, y, 0), seg=8)
+        l2.cyl("teal", 0.085, 0.13, (x, y, 0.28), seg=12, bevel=0.02)
+        l2.ball("status", 0.04, (x, y, 0.43), seg=8, rings=6)
+    l3 = Part("lvl3_plates", (0, 0, 0), b)
+    for x, y in MINES:
+        l3.lathe("brass", [(0.255, 0), (0.315, 0.012), (0.30, 0.05), (0.255, 0.055)], (x, y, 0), seg=18)
+
+
 def beacon():
     b = Part("base")
     b.cyl("concrete", 1.90, 0.24, (0, 0, 0), (0, 0, 22.5), seg=8, bevel=0.06)
@@ -887,9 +982,10 @@ def shell_round():
 
 MODELS = {
     "nib": nib, "drudge": drudge, "bulwark": bulwark, "veil": veil, "brooder": brooder, "chorister": chorister,
-    "cathedral": cathedral,
+    "cathedral": cathedral, "sexton": sexton,
     "tower_muster": tower_muster, "tower_autocannon": tower_autocannon, "tower_mortar": tower_mortar,
     "tower_cryo": tower_cryo, "tower_arc": tower_arc, "tower_lance": tower_lance, "tower_skyhook": tower_skyhook,
+    "tower_mines": tower_mines,
     "beacon": beacon, "burrow": burrow,
     "prop_rock_a": prop_rock_a, "prop_rock_b": prop_rock_b, "prop_arch": prop_arch, "prop_columns": prop_columns,
     "prop_crystal": prop_crystal, "prop_fan": prop_fan, "prop_bulb": prop_bulb, "prop_crates": prop_crates,

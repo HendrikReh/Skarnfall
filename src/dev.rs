@@ -4,10 +4,11 @@
 //!   SKARN_BOT=map:difficulty:speed   play a map automatically and print the result (0..2 : 0..2 : 1..12)
 //!   SKARN_SHOTS=3,10,25              save the picture to shots/ at these real seconds, then quit
 //!                                    e2 means two seconds after the map is won or lost
-//!   SKARN_UI=select|place|strike|pause   put the interface in a state worth photographing
+//!   SKARN_UI=select|place|mines|strike|pause   put the interface in a state worth photographing
 //!   SKARN_THEN=menu|next|retry|endless   what the bot presses 4 s after the map ends
 //!   SKARN_FILM=wave:delay:seconds    from that wave on, save 30 frames per second to shots/film-<tag>/
 //!   SKARN_CAM=x,z,yaw,distance[,turn]   fixed camera, turning by `turn` radians per second
+//!   SKARN_HOLD=1                     the bot leaves Skyfire and Overclock alone
 //!   SKARN_BARE=1                     hide the interface
 //!   SKARN_SOUNDLOG=1                 print every sound as it would be played, for tools/mix_audio.py
 //!   SKARN_SAVE=1                     use the real progress file (set HOME to a scratch folder first)
@@ -39,6 +40,7 @@ pub struct Dev {
     film: Option<Film>,
     cam: Vec<f32>,
     bare: bool,
+    hold: bool,
     canvas: Handle<Image>,
     pub log_sound: bool,
     started: bool,
@@ -80,7 +82,7 @@ impl Dev {
         let film = (film.len() == 3).then(|| Film { wave: film[0] as usize, delay: film[1], frames: (film[2] * FPS) as u32, shot: 0 });
         let (cam, bare) = (nums("SKARN_CAM"), std::env::var_os("SKARN_BARE").is_some());
         let var = |k| std::env::var(k).unwrap_or_default();
-        Self { bot, shots, end_shots, then: var("SKARN_THEN"), ui: var("SKARN_UI"), film, cam, bare, log_sound: std::env::var_os("SKARN_SOUNDLOG").is_some(), ..default() }
+        Self { bot, shots, end_shots, then: var("SKARN_THEN"), ui: var("SKARN_UI"), film, cam, bare, hold: std::env::var_os("SKARN_HOLD").is_some(), log_sound: std::env::var_os("SKARN_SOUNDLOG").is_some(), ..default() }
     }
     pub fn active(&self) -> bool {
         self.bot.is_some() || !self.shots.is_empty() || !self.end_shots.is_empty()
@@ -94,7 +96,16 @@ fn best_cell(field: &Field, k: TowerKind) -> Option<IVec2> {
     for x in 0..COLS {
         for y in 0..ROWS {
             let c = IVec2::new(x, y);
-            if !field.can_build(c) {
+            if !field.can_place(k, c) {
+                continue;
+            }
+            if k == TowerKind::Minefield {
+                // Under a tunnel, well down the road, and spread out.
+                let company = field.towers.keys().filter(|t| field.road.contains(t) && (**t - c).abs().max_element() <= 3).count() as f32;
+                let s = if field.tunnels.contains(&c) { 10.0 } else { 0.0 } + coverage(field, c, 3.0, 0.0) * 0.2 - company * 4.0 - (x as f32 - COLS as f32 * 0.5).abs() * 0.1;
+                if best.is_none_or(|(b, _)| s > b) {
+                    best = Some((s, c));
+                }
                 continue;
             }
             // Covering road is good; sitting near friends is a little better.
@@ -108,16 +119,18 @@ fn best_cell(field: &Field, k: TowerKind) -> Option<IVec2> {
     best.map(|b| b.1)
 }
 
-const PLAN: [TowerKind; 16] = [
+const PLAN: [TowerKind; 18] = [
     TowerKind::Muster,
     TowerKind::Autocannon,
     TowerKind::Muster,
     TowerKind::Cryo,
     TowerKind::Mortar,
+    TowerKind::Minefield,
     TowerKind::Autocannon,
     TowerKind::Arc,
     TowerKind::Skyhook,
     TowerKind::Lance,
+    TowerKind::Minefield,
     TowerKind::Mortar,
     TowerKind::Arc,
     TowerKind::Lance,
@@ -225,12 +238,13 @@ pub fn bot(
         Some(f) if rolling => if f.shot as f32 > 3.0 * FPS { f32::MAX } else { 0.0 },
         _ => 26.0,
     };
-    if run.strike_cd <= 0.0
-        && let Some((_, t)) = bugs.iter().filter(|(b, _)| !b.def().flying && b.remaining < reach).max_by(|a, b| a.0.hp.total_cmp(&b.0.hp))
+    if !dev.hold
+        && run.strike_cd <= 0.0
+        && let Some((_, t)) = bugs.iter().filter(|(b, _)| !b.def().flying && !b.under && b.remaining < reach).max_by(|a, b| a.0.hp.total_cmp(&b.0.hp))
     {
         out.write(Action::Strike(t.translation));
     }
-    if run.overclock_cd <= 0.0 && bugs.iter().len() > 10 {
+    if !dev.hold && run.overclock_cd <= 0.0 && bugs.iter().len() > 10 {
         out.write(Action::Overclock);
     }
     if run.phase == Phase::Prep(None) && n >= 3 {
@@ -248,6 +262,7 @@ pub fn shots(time: Res<Time<Real>>, mut dev: ResMut<Dev>, mut commands: Commands
                 }
             }
             "place" => *selection = Selection::Placing(TowerKind::Autocannon),
+            "mines" => *selection = Selection::Placing(TowerKind::Minefield),
             "strike" => *selection = Selection::Strike,
             "pause" if now > 5.0 && !run.paused => {
                 act.write(Action::Pause);

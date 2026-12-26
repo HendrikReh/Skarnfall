@@ -2,6 +2,7 @@
 
     Blender -b --factory-startup -P tools/render_icons.py -- assets/icons tools/icon.png
     Blender -b --factory-startup -P tools/render_icons.py -- some/folder - 640    # large, without the app icon
+    Blender -b --factory-startup -P tools/render_icons.py -- assets/icons - 176 sexton tower_mines    # only these
 """
 import math
 import os
@@ -104,12 +105,31 @@ def frame(cam, pts, elev, margin=1.08):
     cam.location = r @ Vector(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 50))
 
 
+def rear_up(objs):
+    """The worm lies straight in its file. Pose it bursting out of the ground."""
+    curve = [Vector(p) for p in ((0, 1.06, 1.66), (0, 0.52, 1.80), (0, -0.02, 1.62), (0, -0.38, 1.20), (0, -0.54, 0.67), (0, -0.56, 0.12))]
+    for o in objs:
+        if o.name.startswith("seg_"):
+            k = int(o.name[4:])
+            if k >= len(curve):
+                o.hide_render = True
+                continue
+            a, c = curve[max(k - 1, 0)], curve[min(k + 1, len(curve) - 1)]
+            o.location = curve[k]
+            o.rotation_euler = (math.atan2((a - c).z, (a - c).y), 0, 0)
+        elif o.name.startswith("mound_"):
+            a = math.radians(60 + 120 * int(o.name[6:]))
+            o.location = (0.52 * math.cos(a), -0.56 + 0.52 * math.sin(a), 0)
+
+
 def icon(name, path, turn, size):
     bm.build(name)
     objs = list(bpy.data.objects)
     for o in objs:
         if o.name.startswith(("lvl2", "lvl3")):
             o.hide_render = True
+    if name == "sexton":
+        rear_up(objs)
     e = bpy.data.objects.new("turn", None)
     bpy.context.scene.collection.objects.link(e)
     for o in objs:
@@ -186,8 +206,9 @@ if __name__ == "__main__":
     out, app = os.path.abspath(args[0]), args[1]
     size = int(args[2]) if len(args) > 2 else 176
     os.makedirs(out, exist_ok=True)
-    names = [n for n in bm.MODELS if n.startswith(("tower_", "icon_"))] + ["nib", "drudge", "veil", "brooder", "chorister", "bulwark", "cathedral", "beacon", "ore"]
+    names = [n for n in bm.MODELS if n.startswith(("tower_", "icon_"))] + ["nib", "drudge", "veil", "brooder", "chorister", "bulwark", "cathedral", "sexton", "beacon", "ore"]
+    names = [n for n in names if n in args[3:]] or names
     for n in names:
-        icon(n, os.path.join(out, n + ".png"), 150 if n == "veil" else 215 if n.startswith("tower_") else 0 if n.startswith("icon_") or n == "ore" else 205, size)
+        icon(n, os.path.join(out, n + ".png"), 150 if n == "veil" else 208 if n == "sexton" else 215 if n.startswith("tower_") else 0 if n.startswith("icon_") or n == "ore" else 205, size)
     if app != "-":
         app_icon(os.path.abspath(app))

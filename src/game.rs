@@ -387,7 +387,7 @@ pub fn keyboard(
     if run.demo || keys.pressed(KeyCode::SuperLeft) || keys.pressed(KeyCode::SuperRight) {
         return;
     }
-    let digits = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5, KeyCode::Digit6, KeyCode::Digit7];
+    let digits = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5, KeyCode::Digit6, KeyCode::Digit7, KeyCode::Digit8];
     for (k, t) in digits.into_iter().zip(&TOWERS) {
         if keys.just_pressed(k) {
             out.write(Action::Pick(t.kind));

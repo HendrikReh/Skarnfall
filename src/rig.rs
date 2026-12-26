@@ -1,7 +1,5 @@
 //! Finds the named joints inside a spawned model so code can animate them.
 
-use std::collections::HashMap;
-
 use bevy::{gltf::GltfMaterialName, prelude::*, world_serialization::WorldInstanceReady};
 
 use crate::{
@@ -19,6 +17,10 @@ pub struct Rig {
     /// (joint, side, is hind wing)
     pub wings: Vec<(Entity, f32, bool)>,
     pub spin: Option<Entity>,
+    /// Body of a worm, head first, and the earth it pushes up.
+    pub chain: Vec<Entity>,
+    pub mounds: Vec<Entity>,
+    pub mines: Vec<Entity>,
     /// Parts that appear at level 2 and 3.
     pub upgrades: [Vec<Entity>; 2],
 }
@@ -37,7 +39,8 @@ pub fn attach_rig(
 ) {
     let root = ready.entity;
     let mut rig = Rig::default();
-    let mut muzzles: HashMap<String, Entity> = default();
+    // Numbered nodes, sorted once all of them are known.
+    let mut numbered: [Vec<(String, Entity)>; 4] = default();
     for e in children.iter_descendants(root) {
         if let Ok(m) = mats.get(e) {
             if ghosts.contains(root) {
@@ -54,8 +57,8 @@ pub fn attach_rig(
             rig.yaw.push(e);
         } else if n == "pitch" {
             rig.pitch = Some(e);
-        } else if n.starts_with("muzzle_") {
-            muzzles.insert(n.into(), e);
+        } else if let Some(i) = ["muzzle_", "seg_", "mound_", "mine_"].iter().position(|k| n.starts_with(k)) {
+            numbered[i].push((n.into(), e));
         } else if n == "spin" {
             rig.spin = Some(e);
         } else if n.starts_with("lvl2") {
@@ -71,9 +74,10 @@ pub fn attach_rig(
             rig.wings.push((e, if w.ends_with('l') { -1.0 } else { 1.0 }, w.starts_with('b')));
         }
     }
-    let mut m: Vec<_> = muzzles.into_iter().collect();
-    m.sort();
-    rig.muzzles = m.into_iter().map(|(_, e)| e).collect();
+    [rig.muzzles, rig.chain, rig.mounds, rig.mines] = numbered.map(|mut v| {
+        v.sort();
+        v.into_iter().map(|(_, e)| e).collect()
+    });
     for e in rig.upgrades.iter().flatten() {
         commands.entity(*e).insert(Visibility::Hidden);
     }

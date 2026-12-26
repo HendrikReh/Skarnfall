@@ -1,6 +1,7 @@
 """Synthesizes every sound, the distant front and both music loops from scratch (needs numpy and ffmpeg).
 
     Blender -b --factory-startup -P tools/build_audio.py -- assets/audio      (Blender's Python has numpy)
+    Blender -b --factory-startup -P tools/build_audio.py -- assets/audio underground    (only that group)
 """
 import os
 import subprocess
@@ -319,6 +320,29 @@ def effects():
     return s
 
 
+def underground():
+    """The sandworm and the mines. Drawn from their own random numbers, so the older sounds stay as they are."""
+    global rng
+    rng = np.random.default_rng(41)
+    s = {}
+    # It comes up: the road tears open, stones fly, and something breathes out for the first time in a while.
+    d = 2.3
+    t = T(d) / d
+    breath = throat(d, 34 + 58 * np.sin(np.pi * t ** 0.55) ** 2, ((38, 210, 2.2), (260, 700, 1.3), (900, 2600, 0.8)), 15, 1.3) * np.sin(np.pi * t ** 0.6) ** 0.8
+    tear = lp(noise(1.1), 240) * (0.4 + 0.6 * np.repeat(rng.random(28), int(SR * 1.1) // 28 + 1)[: int(SR * 1.1)]) * env(1.1, 0.05, 3.0) * 4
+    s["breach"] = [outdoors(mix(squash(tear, 2.4) * 0.8, explosion(1.1, 1.5, 260) * 0.6, at(squash(breath, 3.4) * 0.85, 0.12), at(rubble(1.4, 24) * 0.4, 0.25)), 3.0, 0.5, 6, 0.6) for _ in range(2)]
+    # Down there: a long grind under your boots.
+    d = 1.9
+    t = T(d) / d
+    grind = lp(noise(d), 120) * 3.2 * (1 + 0.6 * np.sin(2 * np.pi * np.cumsum(7 + 3 * np.sin(2 * np.pi * t)) / SR)) + bp(noise(d), 160, 520) * 0.7 * (lp(noise(d), 16, 2) / 0.027).clip(0, 2)
+    s["dig"] = [outdoors((mix(grind, grit(d, 90, 400, 2400, 1.0) * 1.4)[: int(SR * d)]) * np.sin(np.pi * t) ** 1.2, 1.4, 0.35, 3) for _ in range(2)]
+    # A mine: the click you get to hear, then a tall column of dirt.
+    s["mine"] = [outdoors(mix(clack(rng.uniform(1300, 1700), 90, 0.05) * 0.7, at(explosion(0.8, 1.3, 260), 0.055), at(rubble(0.7, 9) * 0.25, 0.35)), 2.3, 0.46, 6, 0.5) for _ in range(3)]
+    return s
+
+
+GROUPS = {"effects": effects, "underground": underground}
+
 # Lows, mids, highs and saturation where the usual mix does not fit.
 COLOUR = {
     "rifle": (0.42, 1.7, 3.2, 2.4), "cannon": (0.34, 1.8, 3.4, 2.4), "mortar": (0.40, 2.2, 2.4, 2.0), "missile": (0.35, 1.5, 1.8, 2.0),
@@ -326,6 +350,7 @@ COLOUR = {
     "squish": (0.40, 2.0, 2.6, 1.8), "bigdeath": (0.6, 1.6, 2.4, 2.2), "roar": (0.45, 1.7, 2.4, 2.2), "strikefire": (0.6, 1.9, 2.8, 2.8, 0.16), "strikecharge": (1, 1, 1, 1.5, 0.6),
     "build": (0.35, 1.7, 2.0, 1.8), "upgrade": (0.4, 1.3, 1.3, 1.5), "sell": (0.5, 1.3, 1.3, 1.4), "click": (1, 1, 1, 1.0, 1), "deny": (1, 1, 1, 1.0, 1),
     "cryo": (0.7, 1, 0.8, 1.0), "choir": (1, 1, 1, 1.0), "horn": (0.8, 1.2, 1.6, 1.5), "waveclear": (0.7, 1.1, 1.3, 1.4), "victory": (0.8, 1.1, 1.3, 1.4), "defeat": (0.7, 1.2, 1.6, 1.5),
+    "breach": (0.55, 1.8, 2.4, 2.4, 0.22), "dig": (0.7, 1.6, 1.4, 1.4, 0.5), "mine": (0.5, 2.0, 3.0, 2.8, 0.16),
 }
 
 
@@ -463,15 +488,24 @@ def save(name, x, out, peak):
     print(f"AUDIO {name:14} {x.shape[1] / SR:6.2f}s rms {rms:.3f}")
 
 
+def save_group(name, out):
+    for k, v in GROUPS[name]().items():
+        for i, x in enumerate(v if isinstance(v, list) else [v]):
+            save(f"{k}_{i + 1}", film(x, *COLOUR.get(k, ())), out, 0.92)
+
+
 if __name__ == "__main__":
-    out = sys.argv[sys.argv.index("--") + 1]
+    out, *only = sys.argv[sys.argv.index("--") + 1:]
     os.makedirs(out, exist_ok=True)
+    if only:
+        for g in only:
+            save_group(g, out)
+        sys.exit()
     for f in os.listdir(out):
         if f.endswith(".ogg"):
             os.remove(os.path.join(out, f))
-    for k, v in effects().items():
-        for i, x in enumerate(v if isinstance(v, list) else [v]):
-            save(f"{k}_{i + 1}", film(x, *COLOUR.get(k, ())), out, 0.92)
+    save_group("effects", out)
     save("front", film(front(), 0.8, 2.0, 1.0, 1.3, 1.0), out, 0.8)
     save("music_battle", music_battle(), out, 0.85)
     save("music_menu", music_menu(), out, 0.8)
+    save_group("underground", out)

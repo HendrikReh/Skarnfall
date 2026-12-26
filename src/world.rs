@@ -73,6 +73,12 @@ impl Lane {
         (a.lerp(b, (d - self.cum[i - 1]) / span), (b - a).normalize_or(Vec3::X))
     }
 
+    /// Like `sample`, but goes straight on beyond both ends.
+    pub fn sample_past(&self, d: f32) -> (Vec3, Vec3) {
+        let (p, dir) = self.sample(d);
+        (p + dir * (d - d.clamp(0.0, self.len)), dir)
+    }
+
     fn distance(&self, p: Vec2) -> f32 {
         self.pts
             .windows(2)
@@ -92,6 +98,12 @@ pub struct Field {
     pub lanes: Vec<Lane>,
     pub air: Vec<Lane>,
     pub blocked: HashSet<IVec2>,
+    /// Road cells, where only a Minefield may go.
+    pub road: HashSet<IVec2>,
+    /// The part of `road` that a Sexton passes underneath.
+    pub tunnels: HashSet<IVec2>,
+    /// By lane: where a Sexton is above ground.
+    pub open: Vec<Vec<(f32, f32)>>,
     pub towers: HashMap<IVec2, Entity>,
     pub decor: HashMap<IVec2, Vec<Entity>>,
     pub beacon: Vec3,
@@ -128,7 +140,33 @@ impl Field {
                 }
             }
         }
-        Self { map, lanes, air, blocked, towers: default(), decor: default(), beacon }
+        let open: Vec<_> = lanes.iter().map(|l| worm_windows(l.len)).collect();
+        let (mut road, mut tunnels) = (HashSet::new(), HashSet::new());
+        for (l, w) in lanes.iter().zip(&open) {
+            let mut d = 3.0;
+            while d < l.len {
+                let near = world_to_cell(l.sample(d).0).filter(|c| blocked.contains(c) && (*c - IVec2::new(end.0, end.1)).abs().max_element() > 1);
+                // Judge each cell by the road at its middle; corners are cut a little short of it.
+                if let Some(c) = near.filter(|c| l.sample(d).0.distance(cell_center(*c)) < 0.7) {
+                    road.insert(c);
+                    if w.iter().all(|&(a, b)| d < a || d > b) {
+                        tunnels.insert(c);
+                    }
+                }
+                d += 0.25;
+            }
+        }
+        Self { map, lanes, air, blocked, road, tunnels, open, towers: default(), decor: default(), beacon }
+    }
+
+    /// Whether this kind of tower fits here. Mines go on the road, everything else beside it.
+    pub fn can_place(&self, k: TowerKind, c: IVec2) -> bool {
+        if k == TowerKind::Minefield { self.road.contains(&c) && !self.towers.contains_key(&c) } else { self.can_build(c) }
+    }
+
+    /// Where a tower of this kind stands in that cell.
+    pub fn spot(k: TowerKind, c: IVec2) -> Vec3 {
+        cell_center(c) - Vec3::Y * if k == TowerKind::Minefield { PATH_DEPTH } else { 0.0 }
     }
 
     pub fn can_build(&self, c: IVec2) -> bool {
@@ -619,4 +657,43 @@ pub fn drive_camera(
     let s = rig.shake.min(1.0).powi(2) * 0.55;
     let jitter = Vec3::new((t * 1.1).sin() + (t * 2.3).sin(), (t * 1.7).cos(), (t * 1.3).sin()) * s;
     **cam = Transform::from_translation(f + dir * d + jitter).looking_at(f + jitter * 0.6, Vec3::Y);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mines_on_the_road_and_nothing_else() {
+        for m in 0..MAPS.len() {
+            let f = Field::new(m);
+            assert!(f.road.len() > 30, "{}", MAPS[m].name);
+            for x in 0..COLS {
+                for y in 0..ROWS {
+                    let c = IVec2::new(x, y);
+                    assert!(!(f.can_place(TowerKind::Minefield, c) && f.can_place(TowerKind::Muster, c)), "{c}");
+                }
+            }
+            let beacon = world_to_cell(f.beacon).unwrap();
+            assert!(f.road.iter().all(|c| f.blocked.contains(c) && (*c - beacon).abs().max_element() > 1));
+        }
+    }
+
+    #[test]
+    fn worms_dive_and_surface_on_every_road() {
+        for m in 0..MAPS.len() {
+            let f = Field::new(m);
+            assert!(f.tunnels.len() >= 10 && f.tunnels.is_subset(&f.road));
+            for (l, w) in f.lanes.iter().zip(&f.open) {
+                assert!(w.len() >= 4, "{}: {w:?}", MAPS[m].name);
+                let tunnels: Vec<f32> = w.windows(2).map(|p| p[1].0 - p[0].1).collect();
+                assert!(tunnels.iter().all(|t| *t < 20.0), "{}: {tunnels:?}", MAPS[m].name);
+                // Mines have to matter: out of reach for a good part of the road, but not for most of it.
+                let safe = tunnels.iter().map(|t| t - WORM_LEN).sum::<f32>() / l.len;
+                assert!((0.35..0.55).contains(&safe), "{}: {safe}", MAPS[m].name);
+                // The guns around the Beacon always get their chance.
+                assert!(w.last().unwrap().1 > l.len && l.len - w.last().unwrap().0 >= 7.0);
+            }
+        }
+    }
 }

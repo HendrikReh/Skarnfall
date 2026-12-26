@@ -33,6 +33,7 @@ pub enum TowerKind {
     Arc,
     Lance,
     Skyhook,
+    Minefield,
 }
 
 pub struct TowerDef {
@@ -53,7 +54,7 @@ pub struct TowerDef {
     pub ground: bool,
 }
 
-pub const TOWERS: [TowerDef; 7] = [
+pub const TOWERS: [TowerDef; 8] = [
     TowerDef {
         kind: TowerKind::Muster,
         name: "Muster Post",
@@ -159,7 +160,28 @@ pub const TOWERS: [TowerDef; 7] = [
         air: true,
         ground: true,
     },
+    // `rate` is how many mines the garrison replaces per second, `range` how close a foot must come.
+    TowerDef {
+        kind: TowerKind::Minefield,
+        name: "Minefield",
+        model: "tower_mines",
+        blurb: "Goes on the road and hurts anything on foot. Nothing else reaches a Sexton underground; yellow squares show where it digs.",
+        cost: [90, 80, 150],
+        damage: [70.0, 115.0, 185.0],
+        rate: [0.40, 0.48, 0.60],
+        range: [1.1, 1.25, 1.4],
+        min_range: 0.0,
+        splash: 1.7,
+        pierce: 0.6,
+        air: false,
+        ground: true,
+    },
 ];
+
+/// Mines a Minefield holds, by level. The model has places for six.
+pub const MINES: [usize; 3] = [3, 4, 6];
+/// Shortest time between two mines of the same field.
+pub const MINE_GAP: f32 = 0.30;
 
 pub const SKYHOOK_AIR_BONUS: f32 = 2.5;
 pub const SELL_REFUND: f32 = 0.7;
@@ -185,6 +207,7 @@ pub enum BugKind {
     Chorister,
     Bulwark,
     Cathedral,
+    Sexton,
 }
 
 pub struct BugDef {
@@ -205,7 +228,7 @@ pub struct BugDef {
     pub glow: Color,
 }
 
-pub const BUGS: [BugDef; 7] = [
+pub const BUGS: [BugDef; 8] = [
     BugDef {
         kind: BugKind::Nib,
         name: "Nib",
@@ -318,7 +341,47 @@ pub const BUGS: [BugDef; 7] = [
         flying: false,
         glow: Color::srgb(1.0, 0.3, 0.7),
     },
+    BugDef {
+        kind: BugKind::Sexton,
+        name: "Sexton",
+        model: "sexton",
+        note: "Sandworm. Underground, only mines hurt it",
+        hp: 300.0,
+        speed: 1.7,
+        armor: 3.0,
+        bounty: 28,
+        bite: 3,
+        scale: 1.35,
+        radius: 0.9,
+        height: 1.1,
+        flying: false,
+        glow: Color::srgb(1.0, 0.88, 0.25),
+    },
 ];
+
+/// The Sexton: how long it is, how much road lies between coming up and going down, and how much it
+/// likes to dig in between. The real tunnels are evened out to fit each road. It can be shot as long
+/// as any of it shows, so only `deep - len` of each tunnel is safe from everything but mines.
+pub const WORM_LEN: f32 = 5.8;
+pub const WORM_OPEN: f32 = 5.0;
+pub const WORM_DEEP: f32 = 15.5;
+/// Open road at both ends: it shows itself when it leaves the hive and again in front of the Beacon.
+pub const WORM_ENDS: (f32, f32) = (5.0, 7.0);
+
+/// Stretches of a road of length `len` where the Sexton is above ground. Always the same ones, so
+/// that they can be learned.
+pub fn worm_windows(len: f32) -> Vec<(f32, f32)> {
+    let (first, last) = (WORM_ENDS.0, len - WORM_ENDS.1);
+    let n = ((last - first - WORM_DEEP) / (WORM_OPEN + WORM_DEEP)).round().max(0.0);
+    let deep = (last - first - n * WORM_OPEN) / (n + 1.0);
+    let mut w = vec![(-1.0, first)];
+    for i in 0..n as usize {
+        let a = first + deep * (i as f32 + 1.0) + WORM_OPEN * i as f32;
+        w.push((a, a + WORM_OPEN));
+    }
+    w.push((last, len + 20.0));
+    w
+}
 
 impl BugKind {
     pub fn def(self) -> &'static BugDef {
@@ -402,14 +465,14 @@ pub const MAPS: [MapDef; 3] = [
             "nib*14@0.6",
             "drudge*6@1.5 nib*6@0.6+6",
             "drudge*10@1.2",
-            "nib*24@0.35 drudge*5@1.5+4",
+            "nib*18@0.4 drudge*3@1.5+2 sexton*1+15",
             "veil*6@1.4 drudge*6@1.4+3",
             "brooder*2@4 nib*14@0.5+3",
-            "drudge*16@0.8 veil*5@1.2+6",
+            "sexton*2@7+3 drudge*11@0.9 veil*4@1.2+6",
             "brooder*4@2.8 drudge*8@1.1+2",
-            "bulwark*1 drudge*12@0.9+3 nib*16@0.4+8",
+            "bulwark*1 sexton*2@6+6 drudge*9@0.9+3 nib*12@0.4+8",
             "veil*14@0.7 brooder*3@3+4",
-            "bulwark*3@5 drudge*16@0.8+2 nib*20@0.35+10",
+            "bulwark*3@5 sexton*2@6+8 drudge*12@0.8+2 nib*16@0.35+10",
         ],
     },
     MapDef {
@@ -438,14 +501,14 @@ pub const MAPS: [MapDef; 3] = [
             "drudge*7@1.2/1 nib*14@0.5+4",
             "veil*7@1.1 drudge*6@1.3+2/1",
             "brooder*2@4 brooder*2@4+3/1",
-            "drudge*12@0.9 drudge*12@0.9+4/1",
+            "drudge*10@0.9 drudge*8@0.9+4/1 sexton*2@6+3/1",
             "chorister*2@4+2 drudge*14@0.8",
             "bulwark*2@6/1 nib*26@0.3+3",
             "veil*14@0.7/1 brooder*3@3+3",
-            "chorister*3@3+2/1 drudge*18@0.7/1 nib*20@0.3+6",
+            "chorister*3@3+2/1 drudge*14@0.7/1 sexton*2@6+4 nib*14@0.3+6",
             "bulwark*3@5 veil*10@0.9+6/1",
             "brooder*5@2.4 chorister*3@3+3 drudge*16@0.7+2/1",
-            "nib*50@0.18 bulwark*3@5+4/1",
+            "nib*40@0.2 bulwark*2@5+4/1 sexton*3@5+3",
             "bulwark*4@4 chorister*4@3+4 veil*16@0.6+8/1",
         ],
     },
@@ -473,16 +536,16 @@ pub const MAPS: [MapDef; 3] = [
             "nib*12@0.6 nib*12@0.6+3/1",
             "drudge*8@1.1 drudge*6@1.3+3/1",
             "veil*8@1.0 nib*18@0.4+2/1",
-            "brooder*3@3 drudge*10@0.9+2/1",
+            "brooder*2@3 drudge*8@0.9+2/1 sexton*2@6+4",
             "bulwark*2@6 nib*24@0.3+3/1",
             "chorister*3@3+2 drudge*18@0.7 veil*6@1.2+6/1",
-            "brooder*4@2.5/1 bulwark*2@6+4",
+            "brooder*3@2.5/1 bulwark*1+4 sexton*2@6+3/1",
             "veil*20@0.5 drudge*14@0.8+4/1",
             "nib*60@0.15 chorister*3@3+2/1 drudge*14@0.7+2/1",
-            "bulwark*4@4.5 brooder*4@2.6+4/1",
+            "bulwark*3@4.5 brooder*3@2.6+4/1 sexton*3@5+6/1",
             "cathedral*1 nib*30@0.4+6/1",
             "veil*24@0.4/1 bulwark*3@5 chorister*4@2.6+3",
-            "drudge*40@0.4 brooder*6@2.2+4/1",
+            "drudge*32@0.45 brooder*4@2.2+4/1 sexton*4@4+5",
             "bulwark*7@3.2/1 chorister*5@2.5+4/1 veil*18@0.6+8",
             "cathedral*1 cathedral*1@1+30/1 nib*50@0.3+8 bulwark*3@6+10/1",
         ],
@@ -533,7 +596,7 @@ pub fn endless_wave(n: usize, lanes: usize) -> Wave {
     match n % 4 {
         0 => w.push(g(BugKind::Veil, 8 + k, 0.5, 3.0, n)),
         1 => w.push(g(BugKind::Brooder, 2 + k / 3, 2.4, 2.0, n + 1)),
-        2 => w.push(g(BugKind::Bulwark, 2 + k / 4, 3.5, 2.0, n)),
+        2 => w.extend([g(BugKind::Bulwark, 2 + k / 4, 3.5, 2.0, n), g(BugKind::Sexton, 1 + k / 5, 4.0, 5.0, n + 1)]),
         _ => w.push(g(BugKind::Chorister, 2 + k / 5, 2.5, 3.0, n)),
     }
     if n % 5 == 4 {
@@ -558,6 +621,7 @@ pub const BULLETINS: &[&str] = &[
     "Congratulations to Outpost 6, now an excellent view of Outpost 7.",
     "Volunteers needed. The definition of volunteer has been updated.",
     "Scientists confirm the creatures are more afraid of you. Scientists have been replaced.",
+    "The ground is not shaking. The Department of Certainty has felt it and is certain.",
     "Buy a brick for the new barracks. The old barracks are inside a Bulwark.",
 ];
 
@@ -627,7 +691,7 @@ mod guide {
 
     #[test]
     fn towers() {
-        let use_for = ["the first waves, ground and air", "nibs, veils, everyday work", "crowds on the ground, not flyers", "slowing, ground and air", "tight groups", "Bulwarks, Cathedrals, long straight roads", "veils: 2.5 times the damage to flyers"];
+        let use_for = ["the first waves, ground and air", "nibs, veils, everyday work", "crowds on the ground, not flyers", "slowing, ground and air", "tight groups", "Bulwarks, Cathedrals, long straight roads", "veils: 2.5 times the damage to flyers", "Sextons, and anything else on foot"];
         let three = |f: &dyn Fn(usize) -> f32| [0, 1, 2].map(|l| format!("{:.0}", f(l))).join(" / ");
         let rows = TOWERS.iter().zip(use_for).map(|(d, u)| {
             let shots = crate::ui::volley(d.kind);
@@ -637,6 +701,9 @@ mod guide {
             )
         });
         check("pages/guide.html", rows.collect());
+        let last = |v: [String; 3]| format!("{}, {} or {}", v[0], v[1], v[2]);
+        let supply = TowerKind::Minefield.def().rate.map(|r| format!("{:.1}", 1.0 / r));
+        check("pages/guide.html", vec![format!("It holds {} mines", last(MINES.map(|m| m.to_string()))), format!("a new mine every {} seconds", last(supply))]);
         check("pages/index.html", TOWERS.iter().map(|d| format!("<h3>{}</h3>\n          <p class=\"cost\">{} ore</p>", d.name, d.cost[0])).collect());
     }
 
@@ -650,6 +717,7 @@ mod guide {
             "Heals every Skarn within 18 m by 13% about every two seconds, except Cathedrals",
             "Slow and very tough. Bring a Lance or mortars.",
             "Calls a drudge and three nibs every five and a half seconds",
+            "Digs under most of the road. <a href=\"#sexton\">Down there, only mines hurt it.</a>",
         ];
         let rows = BUGS.iter().zip(know).map(|(b, k)| {
             format!("        <tr><th>{}</th><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td class=\"wide\">{k}</td></tr>", b.name, b.hp, b.armor, b.bounty, b.bite)
@@ -659,7 +727,7 @@ mod guide {
 
     #[test]
     fn maps_and_difficulty() {
-        let expect = ["One road with six bends. Ends with three Bulwarks.", "Two roads that meet before the Beacon, Choristers, and Veils in numbers.", "Two roads from two hives, every kind of Skarn and three Cathedrals."];
+        let expect = ["One road with six bends. The first Sexton in wave 5, three Bulwarks at the end.", "Two roads that meet before the Beacon, Choristers, Sextons, and Veils in numbers.", "Two roads from two hives, every kind of Skarn and three Cathedrals."];
         let rows = MAPS.iter().zip(expect).map(|(m, e)| format!("        <tr><th>{}</th><td>{}</td><td>{}</td><td>{}</td><td>{e}</td></tr>", m.name, m.waves.len(), m.lanes.len(), m.start_ore));
         check("pages/guide.html", rows.collect());
         let who = ["A first look, or a quiet evening", "The way the maps are meant", "You know your towers and want to sweat"];

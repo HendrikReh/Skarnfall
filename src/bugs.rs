@@ -3,6 +3,8 @@
 use bevy::{light::NotShadowCaster, prelude::*};
 use rand::Rng;
 
+use std::f32::consts::TAU;
+
 use crate::{
     audio::{Sfx, Sound},
     data::*,
@@ -10,7 +12,7 @@ use crate::{
     game::{Level, Models, Phase, Run},
     rig::Rig,
     ui::RebuildUi,
-    world::{CameraRig, Field, MainCamera, PATH_DEPTH},
+    world::{CameraRig, Field, Lane, MainCamera, PATH_DEPTH, Tinted, smooth},
 };
 
 #[derive(Component)]
@@ -29,9 +31,38 @@ pub struct Bug {
     age: f32,
     pub vel: Vec3,
     pub remaining: f32,
+    /// All of it is below ground, where nothing but a mine can hurt it.
+    pub under: bool,
 }
 
 impl Bug {
+    pub fn new(kind: BugKind, lane: usize, dist: f32, offset: f32, hp_mult: f32) -> Self {
+        let d = kind.def();
+        let hp = d.hp * hp_mult;
+        Self {
+            kind,
+            hp,
+            max_hp: hp,
+            lane,
+            dist,
+            offset: if d.radius > 1.0 { offset * 0.25 } else { offset },
+            slow: (0.0, 0.0),
+            special: 2.0,
+            gait: offset * 9.0,
+            age: 0.0,
+            vel: Vec3::ZERO,
+            remaining: f32::MAX,
+            under: false,
+        }
+    }
+    /// Horizontal distance from `p` to the nearest part of the body; `at` is where the creature stands.
+    pub fn reach(&self, field: &Field, at: Vec3, p: Vec3) -> f32 {
+        if self.kind != BugKind::Sexton {
+            return at.xz().distance(p.xz());
+        }
+        let lane = &field.lanes[self.lane];
+        (0..=8).map(|k| lane.sample_past(self.dist - WORM_LEN * k as f32 / 8.0).0.xz().distance(p.xz())).fold(f32::MAX, f32::min)
+    }
     pub fn def(&self) -> &'static BugDef {
         self.kind.def()
     }
@@ -51,29 +82,121 @@ pub fn aim_point(b: &Bug, t: &Transform) -> Vec3 {
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_bug(commands: &mut Commands, models: &Models, field: &Field, kind: BugKind, lane: usize, dist: f32, offset: f32, hp_mult: f32) {
     let d = kind.def();
-    let hp = d.hp * hp_mult;
     let path = if d.flying { &field.air[lane] } else { &field.lanes[lane] };
     let (p, dir) = path.sample(dist);
-    let offset = if d.radius > 1.0 { offset * 0.25 } else { offset };
-    commands.spawn((
+    let mut e = commands.spawn((
         Level,
-        Bug {
-            kind,
-            hp,
-            max_hp: hp,
-            lane,
-            dist,
-            offset,
-            slow: (0.0, 0.0),
-            special: 2.0,
-            gait: offset * 9.0,
-            age: 0.0,
-            vel: Vec3::ZERO,
-            remaining: path.len,
-        },
+        Bug::new(kind, lane, dist, offset, hp_mult),
         models.scene(d.model),
         Transform::from_translation(p).looking_to(dir, Vec3::Y).with_scale(Vec3::splat(d.scale)),
     ));
+    if kind == BugKind::Sexton {
+        // The earth it pushes up has the colour of the map.
+        e.insert(Tinted);
+    }
+}
+
+// ---------------------------------------------------------------- the Sexton
+
+/// How far a point on the road is inside a stretch of open crawling; negative below ground.
+fn openness(open: &[(f32, f32)], d: f32) -> f32 {
+    open.iter().map(|&(a, b)| (d - a).min(b - d)).fold(f32::MIN, f32::max)
+}
+
+/// The part of a body from `tail` to `head` that is above ground.
+fn exposed(open: &[(f32, f32)], tail: f32, head: f32) -> Option<(f32, f32)> {
+    open.iter().map(|&(a, b)| (tail.max(a), head.min(b))).filter(|(a, b)| b > a).max_by(|x, y| (x.1 - x.0).total_cmp(&(y.1 - y.0)))
+}
+
+/// Where the middle of the body runs. The curve is fixed in the ground and the worm slides along
+/// it, so that it arches out of one hole and dives head first into the next.
+fn worm_spine(lane: &Lane, open: &[(f32, f32)], d: f32, sway: f32) -> Vec3 {
+    let (p, dir) = lane.sample_past(d);
+    let s = openness(open, d);
+    let up = smooth(-1.4, 1.0, s);
+    let arch = 1.15 * (-((s - 1.1) / 1.1).powi(2)).exp();
+    let side = Vec3::new(-dir.z, 0.0, dir.x) * ((d * 0.8 + sway * 5.0).sin() * 0.26 * up);
+    p + side + Vec3::Y * (-PATH_DEPTH + 0.52 * up - 2.0 * (1.0 - up) + arch)
+}
+
+/// Bends the body along the road and pushes up the earth above it.
+pub fn animate_worms(time: Res<Time>, field: Res<Field>, worms: Query<(&Bug, &Rig, &Transform)>, mut parts: Query<&mut Transform, Without<Bug>>) {
+    let t = time.elapsed_secs();
+    for (b, rig, root) in worms.iter().filter(|(b, ..)| b.kind == BugKind::Sexton) {
+        let (lane, open) = (&field.lanes[b.lane], &field.open[b.lane]);
+        let back = root.compute_affine().inverse();
+        let turn = root.rotation.inverse();
+        let step = WORM_LEN / rig.chain.len().max(2) as f32;
+        for (k, e) in rig.chain.iter().enumerate() {
+            let Ok(mut j) = parts.get_mut(*e) else { continue };
+            let d = b.dist - (k as f32 + 0.5) * step;
+            let (a, c) = (worm_spine(lane, open, d - 0.2, b.offset), worm_spine(lane, open, d + 0.2, b.offset));
+            j.translation = back.transform_point3((a + c) * 0.5);
+            // It screws itself forward a little.
+            let roll = Quat::from_rotation_z((b.gait * 0.55 - k as f32 * 0.5).sin() * 0.16);
+            j.rotation = turn * Transform::default().looking_to(c - a, Vec3::Y).rotation * roll;
+            // A squeeze that runs from head to tail.
+            let squeeze = 1.0 + 0.07 * (b.gait * 1.1 + k as f32 * 0.9).sin();
+            j.scale = Vec3::new(squeeze, squeeze, 1.0);
+        }
+        for (k, e) in rig.mounds.iter().enumerate() {
+            let Ok(mut j) = parts.get_mut(*e) else { continue };
+            let d = b.dist - 0.4 - k as f32 * 1.6;
+            let (p, dir) = lane.sample_past(d);
+            let deep = smooth(0.2, -1.4, openness(open, d)) * smooth(0.0, 2.0, b.dist);
+            let heave = 1.0 + 0.10 * (t * 9.0 + k as f32 * 2.0).sin();
+            j.translation = back.transform_point3(p - Vec3::Y * (PATH_DEPTH + 0.05));
+            j.rotation = turn * Transform::default().looking_to(dir, Vec3::Y).rotation * Quat::from_rotation_y(k as f32 * 1.9);
+            j.scale = Vec3::new(1.0, 1.25 * heave, 1.0) * (1.0 - 0.15 * k as f32) * deep.max(0.001);
+        }
+    }
+}
+
+/// Dust over the tunnel, earth at the holes, and the noise of it all.
+pub fn worm_signs(time: Res<Time>, field: Res<Field>, worms: Query<&Bug>, mut rig: ResMut<CameraRig>, mut sfx: MessageWriter<Sfx>, mut fx: Fx) {
+    let dt = time.delta_secs();
+    if dt == 0.0 {
+        return;
+    }
+    let mut rng = rand::rng();
+    for b in worms.iter().filter(|b| b.kind == BugKind::Sexton) {
+        let (lane, open) = (&field.lanes[b.lane], &field.open[b.lane]);
+        let ground = |d: f32| lane.sample_past(d).0 - Vec3::Y * PATH_DEPTH;
+        let moved = b.vel.length() * dt;
+        for &(a, z) in open {
+            // The head breaks the surface.
+            if b.dist >= a && b.dist - moved < a {
+                let p = ground(a);
+                fx.spout(p, 34, 9.5);
+                fx.shock(p, 3.4, Glow::Sulphur);
+                rig.shake = (rig.shake + 0.22).min(0.6);
+                sfx.write(Sfx::at(Sound::Breach, p));
+            }
+            // It goes down again.
+            if b.dist >= z && b.dist - moved < z {
+                let p = ground(z);
+                fx.spout(p, 12, 5.0);
+                sfx.write(Sfx::at(Sound::Dig, p));
+            }
+            // Loose earth keeps falling for as long as the body slides through a hole.
+            for h in [a, z] {
+                if h > 0.0 && h < lane.len && b.dist > h && b.dist - WORM_LEN < h && rng.random_bool((dt as f64 * 16.0).min(1.0)) {
+                    let q = rng.random_range(0.0..TAU);
+                    let p = ground(h) + Vec3::new(q.cos(), 0.1, q.sin()) * 0.8;
+                    fx.particle(p, Vec3::new(q.cos() * 1.4, rng.random_range(1.5..3.5), q.sin() * 1.4), Glow::Shell, 0.6, (0.14, 0.03), 13.0);
+                    fx.particle(p, Vec3::Y * 0.7, Glow::Dust, 0.8, (0.25, 0.7), 0.0);
+                }
+            }
+        }
+        if b.under && rng.random_bool((dt as f64 * 11.0).min(1.0)) {
+            let p = ground(b.dist - rng.random_range(0.0..4.0)) + Vec3::new(rng.random_range(-0.5..0.5), 0.15, rng.random_range(-0.5..0.5));
+            fx.particle(p, Vec3::Y * rng.random_range(0.6..1.5), Glow::Dust, rng.random_range(0.7..1.3), (0.22, 0.75), 0.0);
+            if rng.random_bool(0.5) {
+                fx.particle(p, Vec3::new(rng.random_range(-1.2..1.2), rng.random_range(1.8..3.6), rng.random_range(-1.2..1.2)), Glow::Shell, 0.6, (0.13, 0.03), 13.0);
+            }
+            sfx.write(Sfx::at(Sound::Dig, p));
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -109,6 +232,16 @@ pub fn move_bugs(
         let rise = (b.age * 1.4).min(1.0);
         let y = if d.flying { 2.7 + (b.age * 1.9 + b.offset * 7.0).sin() * 0.22 } else { -PATH_DEPTH - (1.0 - rise) * d.height * 0.8 };
         t.translation = p + side * b.offset + Vec3::Y * y;
+        let mut dir = dir;
+        if b.kind == BugKind::Sexton {
+            // Stand where the body shows, so that weapons, bars and stains go there; or at its middle.
+            let seen = exposed(&field.open[b.lane], b.dist - WORM_LEN, b.dist);
+            b.under = seen.is_none();
+            let mid = seen.map_or(b.dist - WORM_LEN * 0.5, |(a, z)| (a + z) * 0.5);
+            let (p, heading) = path.sample_past(mid);
+            t.translation = p - Vec3::Y * PATH_DEPTH;
+            dir = heading;
+        }
         let want = Transform::default().looking_to(dir, Vec3::Y).rotation;
         t.rotation = t.rotation.slerp(want, 1.0 - (-dt * 7.0).exp());
 

@@ -20,6 +20,7 @@ pub enum Glow {
     Violet,
     Rose,
     Green,
+    Sulphur,
     Fire,
     Tracer,
     Arc,
@@ -38,10 +39,11 @@ impl Glow {
             BugKind::Veil => Self::Violet,
             BugKind::Chorister | BugKind::Cathedral => Self::Rose,
             BugKind::Bulwark => Self::Green,
+            BugKind::Sexton => Self::Sulphur,
         }
     }
-    const ALL: [Self; 13] = [
-        Self::Cyan, Self::Amber, Self::Violet, Self::Rose, Self::Green, Self::Fire, Self::Tracer, Self::Arc, Self::Lance, Self::Frost, Self::Shell, Self::Smoke, Self::Dust,
+    const ALL: [Self; 14] = [
+        Self::Cyan, Self::Amber, Self::Violet, Self::Rose, Self::Green, Self::Sulphur, Self::Fire, Self::Tracer, Self::Arc, Self::Lance, Self::Frost, Self::Shell, Self::Smoke, Self::Dust,
     ];
 }
 
@@ -65,6 +67,7 @@ pub fn load_fx(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mat
         Glow::Violet => (3.0, 0.8, 6.0),
         Glow::Rose => (6.0, 0.9, 2.4),
         Glow::Green => (1.6, 5.5, 0.5),
+        Glow::Sulphur => (5.5, 4.2, 0.3),
         Glow::Fire => (11.0, 3.6, 0.5),
         Glow::Tracer => (12.0, 7.5, 2.6),
         Glow::Arc => (3.0, 6.5, 16.0),
@@ -197,6 +200,19 @@ impl Fx<'_, '_> {
             let v = Vec3::new(rng.random_range(-1.0..1.0), rng.random_range(0.4..1.8), rng.random_range(-1.0..1.0)) * size;
             let life = rng.random_range(0.5..1.2);
             self.particle(p, v, g, life, (size * rng.random_range(0.5..0.9), size * 1.7), 0.0);
+        }
+    }
+
+    /// Earth thrown up in a column, for mines and for whatever comes out of the ground.
+    pub fn spout(&mut self, p: Vec3, n: usize, power: f32) {
+        let mut rng = rand::rng();
+        for _ in 0..n {
+            let v = Vec3::new(rng.random_range(-1.6..1.6), power * rng.random_range(0.5..1.15), rng.random_range(-1.6..1.6));
+            let s = rng.random_range(0.10..0.30);
+            self.particle(p, v, Glow::Shell, rng.random_range(0.6..1.2), (s, s * 0.5), 13.0);
+        }
+        for i in 0..n / 3 {
+            self.particle(p + Vec3::Y * (0.2 + i as f32 * 0.22), Vec3::Y * power * 0.35, Glow::Dust, rng.random_range(0.7..1.3), (0.35, 0.95), 0.0);
         }
     }
 

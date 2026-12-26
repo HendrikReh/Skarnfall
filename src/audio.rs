@@ -25,6 +25,9 @@ pub enum Sound {
     Missile,
     Squish,
     BigDeath,
+    Breach,
+    Dig,
+    Mine,
     Roar,
     Choir,
     Alarm,
@@ -44,7 +47,7 @@ pub enum Sound {
 
 impl Sound {
     /// file, variants, volume, shortest gap between two plays, pitch wobble, how far it pushes the music down
-    const TABLE: [(Self, &'static str, u8, f32, f32, f32, f32); 26] = [
+    const TABLE: [(Self, &'static str, u8, f32, f32, f32, f32); 29] = [
         (Self::Rifle, "rifle", 3, 0.30, 0.10, 0.08, 0.0),
         (Self::Cannon, "cannon", 4, 0.34, 0.075, 0.06, 0.0),
         (Self::Mortar, "mortar", 3, 0.55, 0.12, 0.05, 0.10),
@@ -56,6 +59,9 @@ impl Sound {
         (Self::Missile, "missile", 2, 0.42, 0.13, 0.08, 0.05),
         (Self::Squish, "squish", 4, 0.34, 0.07, 0.16, 0.0),
         (Self::BigDeath, "bigdeath", 1, 0.95, 0.30, 0.07, 0.45),
+        (Self::Breach, "breach", 2, 0.80, 0.35, 0.07, 0.35),
+        (Self::Dig, "dig", 2, 0.42, 1.5, 0.08, 0.0),
+        (Self::Mine, "mine", 3, 0.85, 0.09, 0.08, 0.25),
         (Self::Roar, "roar", 1, 0.90, 1.2, 0.06, 0.40),
         (Self::Choir, "choir", 1, 0.36, 0.9, 0.05, 0.0),
         (Self::Alarm, "alarm", 1, 0.75, 0.80, 0.0, 0.35),

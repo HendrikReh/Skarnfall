@@ -453,7 +453,7 @@ fn pause(p: &mut ChildSpawnerCommands, save: &Save) {
         p.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::FlexStart, ..row(30.0) }).with_children(|p| {
             p.spawn(col(5.0)).with_children(|p| {
                 for (k, d) in [
-                    ("1 to 7", "choose a tower"),
+                    ("1 to 8", "choose a tower"),
                     ("Click / Shift-click", "build one / build several"),
                     ("U, T, X", "upgrade, change target, sell"),
                     ("Q, E", "Skyfire, Overclock"),
@@ -543,6 +543,9 @@ pub fn live_text(
     if run.demo {
         return;
     }
+    // Sextons in this wave or the next.
+    let current = if run.phase == Phase::Fighting { run.wave.saturating_sub(1) } else { run.wave };
+    let worms = run.waves.iter().skip(current).take(2).flatten().any(|g| g.kind == BugKind::Sexton);
     let ready = |cd: f32| if cd > 0.0 { format!("{}s", cd.ceil() as u32) } else { "Ready".into() };
     for (l, mut t, mut c) in &mut texts {
         let s = match l {
@@ -577,9 +580,12 @@ pub fn live_text(
                 }
             }
             Live::TowerStats => match *selection {
-                Selection::Tower(e) => towers.get(e).map_or(String::new(), |t| format!("{} kills, {} damage dealt", t.kills, t.dealt as u32)),
+                Selection::Tower(e) => towers.get(e).map_or(String::new(), |t| format!("{} {}, {} damage dealt", t.kills, if t.kills == 1 { "kill" } else { "kills" }, t.dealt as u32)),
                 _ => String::new(),
             },
+            Live::Bulletin if worms && !run.over() && !towers.iter().any(|t| t.kind == TowerKind::Minefield) => {
+                "Tremors reported. Lay a Minefield on the road: nothing else reaches a Sexton underground.".into()
+            }
             Live::Bulletin => {
                 let i = (time.elapsed_secs() / 13.0) as usize;
                 // Walk the list with a stride so runs do not all start the same way.
@@ -689,10 +695,15 @@ pub fn tooltip(q: Query<(Entity, Option<&Children>), With<Tooltip>>, cards: Quer
                 p.spawn(text(d.name, head(27.0), CREAM));
                 p.spawn(text(d.blurb, body(14.0), MUTED));
             });
-            p.spawn((Pickable::IGNORE, Node { width: px(150), flex_shrink: 0.0, ..col(1.0) })).with_children(|p| {
+            p.spawn((Pickable::IGNORE, Node { width: px(172), flex_shrink: 0.0, ..col(1.0) })).with_children(|p| {
                 stat(p, "Damage", format!("{:.0}/s", d.damage[0] * d.rate[0] * volley(k)), None);
                 stat(p, "Range", format!("{:.0} m", d.range[0] * 4.0), None);
-                stat(p, "Hits", if d.air && d.ground { "Ground, air" } else { "Ground" }.into(), None);
+                stat(p, "Hits", match k {
+                    TowerKind::Minefield => "Ground, burrowed",
+                    _ if d.air => "Ground, air",
+                    _ => "Ground",
+                }
+                .into(), None);
             });
         });
     });
@@ -744,16 +755,25 @@ pub fn tower_panel(
                     let s = |l: usize| format!("{:.0}%", CRYO_SLOW[l] * 100.0);
                     stat(p, "Slow", s(l), more.then(|| s(l + 1)));
                 }
+                if d.kind == TowerKind::Minefield {
+                    let s = |l: usize| MINES[l].to_string();
+                    stat(p, "Mines", s(l), more.then(|| s(l + 1)));
+                    let s = |l: usize| format!("{:.1} s", 1.0 / d.rate[l]);
+                    stat(p, "New mine every", s(l), more.then(|| s(l + 1)));
+                }
                 if d.kind == TowerKind::Arc {
                     let s = |l: usize| ARC_JUMPS[l].to_string();
                     stat(p, "Targets", s(l), more.then(|| s(l + 1)));
                 }
             });
             let full = |v: f32| Node { width: percent(100), padding: pad(12.0, v), justify_content: JustifyContent::SpaceBetween, ..default() };
-            p.spawn(button(Action::CycleTarget(id), full(8.0), INK_2, INK_3)).with_children(|p| {
-                p.spawn(text("Target", body(14.0), MUTED));
-                p.spawn(text(t.aim.name(), bold(14.0), CREAM));
-            });
+            // Mines do not choose.
+            if d.kind != TowerKind::Minefield {
+                p.spawn(button(Action::CycleTarget(id), full(8.0), INK_2, INK_3)).with_children(|p| {
+                    p.spawn(text("Target", body(14.0), MUTED));
+                    p.spawn(text(t.aim.name(), bold(14.0), CREAM));
+                });
+            }
             match t.upgrade_cost() {
                 Some(c) => {
                     let can = run.ore >= c;

@@ -131,12 +131,12 @@ pub fn build_actions(
             Action::Cancel => *selection = Selection::None,
             Action::Place(k, c) => {
                 let cost = k.def().cost[0];
-                if !field.can_build(c) || run.ore < cost {
+                if !field.can_place(k, c) || run.ore < cost {
                     sfx.write(Sfx::ui(Sound::Deny));
                     continue;
                 }
                 run.ore -= cost;
-                let p = cell_center(c);
+                let p = Field::spot(k, c);
                 for e in field.decor.remove(&c).unwrap_or_default() {
                     commands.entity(e).despawn();
                 }
@@ -184,7 +184,9 @@ pub fn build_actions(
                 *selection = Selection::None;
             }
             Action::CycleTarget(e) => {
-                if let Ok(mut t) = towers.get_mut(e) {
+                if let Ok(mut t) = towers.get_mut(e)
+                    && t.kind != TowerKind::Minefield
+                {
                     t.aim = t.aim.next();
                     sfx.write(Sfx::ui(Sound::Click));
                 }
@@ -230,9 +232,9 @@ pub fn draw_selection(
         have = true;
         *v = Visibility::Hidden;
         if let Some(c) = hover.cell {
-            let good = field.can_build(c) && run.ore >= g.0.def().cost[0];
+            let good = field.can_place(g.0, c) && run.ore >= g.0.def().cost[0];
             let color = if good { GOOD } else { BAD };
-            t.translation = cell_center(c) + Vec3::Y * 0.02;
+            t.translation = Field::spot(g.0, c) + Vec3::Y * 0.02;
             *v = Visibility::Visible;
             if let Some(mut m) = mats.get_mut(&ghost_mat.0)
                 && m.base_color != color.into()
@@ -261,15 +263,19 @@ pub fn draw_selection(
         _ => {}
     }
     // Show where towers can go while choosing.
-    if placing.is_some() {
+    if let Some(k) = placing {
         for x in 0..COLS {
             for y in 0..ROWS {
                 let c = IVec2::new(x, y);
-                if field.can_build(c) {
-                    let near = hover.point.map_or(1.0, |p| p.distance(cell_center(c)) / 13.0);
-                    let a = 0.30 * (1.0 - near).max(0.0);
+                if field.can_place(k, c) {
+                    // Mines show the whole road at once, and brighter where a Sexton passes underneath.
+                    let mines = k == TowerKind::Minefield;
+                    let deep = mines && field.tunnels.contains(&c);
+                    let near = if mines { 0.0 } else { hover.point.map_or(1.0, |p| p.distance(cell_center(c)) / 13.0) };
+                    let a = if deep { 0.95 } else { 0.30 } * (1.0 - near).max(0.0);
                     if a > 0.01 {
-                        gizmos.rect(flat(cell_center(c), 0.05), Vec2::splat(CELL * 0.90), Color::srgba(1.0, 0.92, 0.75, a));
+                        let color = if deep { Color::srgba(1.0, 0.80, 0.10, a) } else { Color::srgba(1.0, 0.92, 0.75, a) };
+                        gizmos.rect(flat(cell_center(c), 0.05), Vec2::splat(CELL * if deep { 0.82 } else { 0.90 }), color);
                     }
                 }
             }

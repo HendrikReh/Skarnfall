@@ -93,8 +93,11 @@ fn main() {
                 .chain(),
             (
                 bugs::animate_bugs,
+                bugs::animate_worms,
+                bugs::worm_signs,
                 bugs::health_bars,
                 combat::show_upgrades,
+                combat::show_mines,
                 combat::overclock_fx,
                 fx::animate_fx,
                 world::sweep_beacon,
