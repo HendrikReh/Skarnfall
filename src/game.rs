@@ -161,6 +161,8 @@ pub enum Action {
     Quit,
     /// Open or close the About dialog.
     About(bool),
+    /// Put the technical details from the About dialog on the clipboard.
+    CopyReport,
     SetDifficulty(Difficulty),
     Pick(TowerKind),
     Cancel,

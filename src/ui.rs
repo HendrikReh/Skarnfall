@@ -3,6 +3,7 @@
 use accesskit::{Node as AxNode, Role};
 use bevy::{
     a11y::{AccessibilityNode, ActionRequest},
+    clipboard::Clipboard,
     input_focus::InputFocus,
     picking::hover::Hovered,
     prelude::*,
@@ -142,6 +143,7 @@ fn spoken(a: Action) -> String {
         Action::Retry => "Restart map".into(),
         Action::Quit => "Quit".into(),
         Action::About(open) => if open { "About Skarnfall" } else { "Close" }.into(),
+        Action::CopyReport => "Copy for a Bug Report".into(),
         Action::SetDifficulty(d) => format!("Difficulty {}", d.name()),
         Action::Pick(k) => format!("Build {}, {} ore", k.def().name, k.def().cost[0]),
         Action::Upgrade(_) => "Upgrade tower".into(),
@@ -439,7 +441,12 @@ fn about_dialog(p: &mut ChildSpawnerCommands, graphics: Option<&RenderAdapterInf
             p.spawn(text(about::LICENCE, body(13.0), CREAM));
             p.spawn(text(about::THANKS, body(13.0), MUTED));
         });
-        p.spawn(row(10.0)).with_children(|p| wide(p, "Close", Action::About(false), true));
+        p.spawn(row(10.0)).with_children(|p| {
+            wide(p, "Close", Action::About(false), true);
+            // A fixed width, because the label changes once it has copied.
+            p.spawn(button(Action::CopyReport, Node { padding: pad(0.0, 11.0), width: px(250), ..default() }, INK_2, INK_3))
+                .with_child(text(spoken(Action::CopyReport), bold(17.0), CREAM));
+        });
     });
 }
 
@@ -523,6 +530,34 @@ pub fn on_activate(ev: On<Activate>, acts: Query<&Act>, mut out: MessageWriter<A
         // Picking and arming decide for themselves whether to click or refuse.
         if !matches!(a.0, Action::Pick(_) | Action::ArmStrike | Action::Upgrade(_) | Action::Sell(_) | Action::CycleTarget(_)) {
             sfx.write(Sfx::ui(Sound::Click));
+        }
+    }
+}
+
+/// "Copy for a Bug Report" in the About dialog. The button itself says how it went.
+pub fn copy_report(
+    mut actions: MessageReader<Action>,
+    graphics: Option<Res<RenderAdapterInfo>>,
+    mut clipboard: ResMut<Clipboard>,
+    mut buttons: Query<(&Act, &Children, &mut AccessibilityNode)>,
+    mut labels: Query<&mut Text>,
+) {
+    if actions.read().filter(|a| **a == Action::CopyReport).count() == 0 {
+        return;
+    }
+    let done = match clipboard.set_text(about::report(graphics.as_deref())) {
+        Ok(()) => "Copied",
+        Err(e) => {
+            warn!("the bug report did not reach the clipboard: {e}");
+            "Could not copy"
+        }
+    };
+    for (_, children, mut ax) in buttons.iter_mut().filter(|(a, ..)| a.0 == Action::CopyReport) {
+        ax.set_label(done);
+        for c in children {
+            if let Ok(mut label) = labels.get_mut(*c) {
+                label.0 = done.into();
+            }
         }
     }
 }

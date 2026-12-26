@@ -9,17 +9,34 @@ pub const LICENCE: &str = "Free for noncommercial use under the PolyForm Noncomm
 pub const ENGINE: &str = "Bevy 0.20.1, written in Rust";
 pub const THANKS: &str = "Bevy is open source, licensed under MIT or Apache 2.0.";
 
-/// Technical details, the ones worth adding to a bug report first.
-pub fn facts(graphics: Option<&RenderAdapterInfo>) -> Vec<(&'static str, String)> {
+/// The Mac it runs on, as far as a bug report needs it.
+fn machine(graphics: Option<&RenderAdapterInfo>) -> [(&'static str, String); 2] {
     let system = std::fs::read_to_string("/System/Library/CoreServices/SystemVersion.plist").ok().and_then(|s| product_version(&s));
-    vec![
+    [
         ("System", system.map_or("macOS".into(), |v| format!("macOS {v}"))),
         ("Graphics", graphics.map_or("unknown".into(), |g| format!("{}, {:?}", g.name, g.backend))),
+    ]
+}
+
+/// What "Copy for a Bug Report" puts on the clipboard. Nothing in it says who the player is.
+pub fn report(graphics: Option<&RenderAdapterInfo>) -> String {
+    let mut s = format!("Skarnfall {VERSION}\n");
+    for (k, v) in machine(graphics) {
+        s += &format!("{k}: {v}\n");
+    }
+    s
+}
+
+/// Technical details, the ones worth adding to a bug report first.
+pub fn facts(graphics: Option<&RenderAdapterInfo>) -> Vec<(&'static str, String)> {
+    let mut facts = machine(graphics).to_vec();
+    facts.extend([
         ("Engine", ENGINE.into()),
         ("Made with", "Blender for the models, synthesized sound and music".into()),
         ("Progress", "~/Library/Application Support/Skarnfall".into()),
         ("Source", env!("CARGO_PKG_REPOSITORY").trim_start_matches("https://").into()),
-    ]
+    ]);
+    facts
 }
 
 fn product_version(plist: &str) -> Option<String> {
@@ -43,6 +60,19 @@ mod tests {
         let plist = "<key>ProductUserVisibleVersion</key>\n<string>1</string>\n<key>ProductVersion</key>\n\t<string>15.6.1</string>";
         assert_eq!(product_version(plist).as_deref(), Some("15.6.1"));
         assert_eq!(product_version("nothing here"), None);
+    }
+
+    #[test]
+    fn the_bug_report_has_version_system_and_graphics() {
+        let report = report(None);
+        let lines: Vec<_> = report.lines().collect();
+        assert_eq!(lines.len(), 3, "{report}");
+        assert_eq!(lines[0], format!("Skarnfall {}", env!("CARGO_PKG_VERSION")));
+        assert!(lines[1].starts_with("System: macOS"), "{report}");
+        assert_eq!(lines[2], "Graphics: unknown");
+        // The dialog shows the same lines.
+        let facts = facts(None);
+        assert_eq!(lines[1..], facts[..2].iter().map(|(k, v)| format!("{k}: {v}")).collect::<Vec<_>>());
     }
 
     #[test]

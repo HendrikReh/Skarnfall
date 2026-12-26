@@ -81,7 +81,7 @@ fn main() {
         Update,
         (
             (ui::drop_focus, ui::assistive_press, ui::pointer_over_ui, build::track_hover, game::keyboard, build::click_world, dev::bot, dev::stage_demo).chain(),
-            (build::build_actions, game::run_actions, game::load_level, game::apply_speed).chain(),
+            (build::build_actions, game::run_actions, ui::copy_report, game::load_level, game::apply_speed).chain(),
             (
                 game::wave_flow,
                 bugs::move_bugs,

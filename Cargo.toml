@@ -1,6 +1,6 @@
 [package]
 name = "skarnfall"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2024"
 rust-version = "1.97.1"
 description = "Skarnfall: Hold the Beacon - a native macOS tower defence game"
@@ -9,7 +9,7 @@ license = "PolyForm-Noncommercial-1.0.0"
 publish = false
 
 [dependencies]
-bevy = { version = "0.20.1", features = ["system_font_discovery"] }
+bevy = { version = "0.20.1", features = ["system_clipboard", "system_font_discovery"] }
 rand = "0.9"
 accesskit = "0.24" # same version as Bevy, for VoiceOver support
 
