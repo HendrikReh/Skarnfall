@@ -49,7 +49,6 @@ cat > "$app/Contents/Resources/Credits.html" <<P
 <p>$(about TAGLINE)</p>
 <p>$(about LICENCE)</p>
 <p>$(about ENGINE)<br>$(about THANKS)</p>
-<p><a href="https://hendrikreh.github.io/Skarnfall/">hendrikreh.github.io/Skarnfall</a></p>
 </div>
 P
 codesign --force --deep --sign - "$app"

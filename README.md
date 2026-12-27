@@ -1,6 +1,6 @@
 # Skarnfall: Hold the Beacon
 
-**[Project page](https://hendrikreh.github.io/Skarnfall/)** · **[Player’s guide](https://hendrikreh.github.io/Skarnfall/guide.html)** · **[Help](https://hendrikreh.github.io/Skarnfall/help.html)**
+**[Player’s guide](pages/guide.html)** · **[Help](pages/help.html)**
 
 A 3D tower defence game for Apple silicon Macs, written in Rust with [Bevy](https://bevy.org) 0.20.
 
@@ -49,7 +49,7 @@ Developed and tested on macOS 27.3 with an M4 Pro.
 | W A S D or arrows, scroll or pinch, right-drag | Move, zoom, turn |
 
 Hold a map to unlock the next one. An untouched Beacon earns all three marks. After a win you can keep going into endless
-waves. Towers, creatures, difficulty and advice are in the [player’s guide](https://hendrikreh.github.io/Skarnfall/guide.html).
+waves. Towers, creatures, difficulty and advice are in the [player’s guide](pages/guide.html).
 
 Progress is saved in `~/Library/Application Support/Skarnfall/progress.txt`.
 
@@ -67,7 +67,7 @@ Progress is saved in `~/Library/Application Support/Skarnfall/progress.txt`.
 | `tools/render_icons.py` | Interface icons and the app icon |
 | `tools/build_audio.py` | Sounds, the distant front and music (needs ffmpeg) |
 | `tools/mix_audio.py` | Mixes a logged battle to one file, to check the sound without playing (needs numpy and ffmpeg) |
-| `pages/` | Project page, player’s guide and help |
+| `pages/` | Project page, player’s guide and help. Not online, open `pages/index.html` in a browser |
 | `.beads/issues.jsonl` | What was done and what is still open, one task per line. `bd bootstrap` loads it into [Beads](https://github.com/gastownhall/beads) |
 
 `cargo run --release` starts the game from the source. The three scripts for models, icons and audio run inside Blender 5.3:
