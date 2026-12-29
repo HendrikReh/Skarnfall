@@ -14,6 +14,7 @@ use crate::{
     land::Relief,
     save::Save,
     ui::RebuildUi,
+    voice::Say,
     world::{CameraRig, Field, Palette, build_level},
 };
 
@@ -144,11 +145,36 @@ impl Run {
         }
     }
 
-    fn launch(&mut self) {
+    /// The first line on a map, while the player is still building.
+    pub fn opening(map: usize) -> String {
+        format!("map_{}", map + 1)
+    }
+    pub const ENDLESS: &str = "endless";
+
+    /// The line for the wave that was just launched. Most waves have none: the last one, Cathedrals,
+    /// and creatures this map has not seen yet.
+    pub fn herald(&self) -> Option<String> {
+        let (before, wave) = self.waves[..self.wave].split_last().map(|(w, b)| (b, w))?;
+        let brings = |w: &Wave, kind| w.iter().any(|g| g.kind == kind);
+        if self.wave == self.authored() {
+            return Some(format!("last_{}", self.map + 1));
+        }
+        if brings(wave, BugKind::Cathedral) {
+            return Some(BugKind::Cathedral.def().model.into());
+        }
+        let new: Vec<_> = BUGS.iter().filter(|b| brings(wave, b.kind) && !before.iter().any(|w| brings(w, b.kind))).map(|b| b.model).collect();
+        (!new.is_empty()).then(|| new.join("_"))
+    }
+
+    fn launch(&mut self, sfx: &mut MessageWriter<Sfx>, say: &mut MessageWriter<Say>) {
         let wave = self.next_wave().clone();
         self.queue = wave.into_iter().map(|g| Spawning { left: g.count, timer: g.delay, group: g }).collect();
         self.wave += 1;
         self.phase = Phase::Fighting;
+        sfx.write(Sfx::ui(Sound::Horn));
+        if let Some(line) = self.herald().filter(|_| !self.demo) {
+            say.write(Say::after_horn(line));
+        }
     }
 }
 
@@ -179,6 +205,7 @@ pub enum Action {
     Endless,
     Music(i8),
     Effects(i8),
+    Voice(i8),
 }
 
 /// Actions that need no assets or entities beyond the run itself.
@@ -190,6 +217,7 @@ pub fn run_actions(
     mut save: ResMut<Save>,
     mut load: MessageWriter<LoadLevel>,
     mut sfx: MessageWriter<Sfx>,
+    mut say: MessageWriter<Say>,
     mut ui: MessageWriter<RebuildUi>,
     mut selection: ResMut<Selection>,
     mut exit: MessageWriter<AppExit>,
@@ -232,6 +260,11 @@ pub fn run_actions(
                 save.write();
                 ui.write(RebuildUi);
             }
+            Action::Voice(d) => {
+                save.voice = (save.voice + d).clamp(0, 10);
+                save.write();
+                ui.write(RebuildUi);
+            }
             Action::Pause if live => {
                 run.paused = !run.paused;
                 ui.write(RebuildUi);
@@ -245,8 +278,7 @@ pub fn run_actions(
                     let bonus = t.map_or(0, |t| (t * 1.5) as u32);
                     run.ore += bonus;
                     run.earned += bonus;
-                    run.launch();
-                    sfx.write(Sfx::ui(Sound::Horn));
+                    run.launch(&mut sfx, &mut say);
                 }
             }
             Action::Strike(p) if live && run.strike_cd <= 0.0 => {
@@ -263,6 +295,7 @@ pub fn run_actions(
             Action::Endless if run.phase == Phase::Won => {
                 run.endless = true;
                 run.phase = Phase::Prep(Some(PREP));
+                say.write(Say::soon(Run::ENDLESS));
                 ui.write(RebuildUi);
             }
             _ => {}
@@ -288,6 +321,7 @@ pub fn load_level(
     mut images: ResMut<Assets<Image>>,
     mut palette: ResMut<Palette>,
     mut ui: MessageWriter<RebuildUi>,
+    mut say: MessageWriter<Say>,
     mut selection: ResMut<Selection>,
     mut rig: ResMut<CameraRig>,
 ) {
@@ -305,6 +339,7 @@ pub fn load_level(
     if !l.demo {
         let fresh = CameraRig::default();
         (rig.focus, rig.yaw, rig.dist) = (fresh.focus, fresh.yaw, fresh.dist);
+        say.write(Say::soon(Run::opening(l.map)));
     }
     ui.write(RebuildUi);
 }
@@ -331,6 +366,7 @@ pub fn wave_flow(
     models: Res<Models>,
     bugs: Query<(), With<Bug>>,
     mut sfx: MessageWriter<Sfx>,
+    mut say: MessageWriter<Say>,
     mut ui: MessageWriter<RebuildUi>,
 ) {
     let dt = time.delta_secs();
@@ -349,8 +385,7 @@ pub fn wave_flow(
             if run.demo {
                 run.wave = 3 + run.wave % 6;
             }
-            run.launch();
-            sfx.write(Sfx::ui(Sound::Horn));
+            run.launch(&mut sfx, &mut say);
         }
         Phase::Prep(Some(t)) => run.phase = Phase::Prep(Some(t - dt)),
         Phase::Fighting => {

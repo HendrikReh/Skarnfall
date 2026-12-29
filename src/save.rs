@@ -14,13 +14,14 @@ pub struct Save {
     /// Volumes, 0 to 10.
     pub music: i8,
     pub effects: i8,
+    pub voice: i8,
     /// Test runs never touch the player's file.
     pub read_only: bool,
 }
 
 impl Default for Save {
     fn default() -> Self {
-        Self { stars: [0; MAPS.len()], difficulty: default(), music: 6, effects: 8, read_only: false }
+        Self { stars: [0; MAPS.len()], difficulty: default(), music: 6, effects: 8, voice: 8, read_only: false }
     }
 }
 
@@ -36,11 +37,13 @@ impl Save {
 
     fn parse(text: &str) -> Self {
         let mut s = Self::default();
+        let mut voice = None;
         for (k, v) in text.lines().filter_map(|l| l.split_once('=')) {
             let n: i8 = v.trim().parse().unwrap_or(0);
             match k.trim() {
                 "music" => s.music = n.clamp(0, 10),
                 "effects" => s.effects = n.clamp(0, 10),
+                "voice" => voice = Some(n.clamp(0, 10)),
                 "difficulty" => s.difficulty = Difficulty::ALL[n.clamp(0, 2) as usize],
                 k => {
                     if let Some(i) = k.strip_prefix("map").and_then(|i| i.parse::<usize>().ok()).filter(|i| *i < s.stars.len()) {
@@ -49,11 +52,13 @@ impl Save {
                 }
             }
         }
+        // Files from before the announcer: whoever turned the effects off does not want a voice either.
+        s.voice = voice.unwrap_or(s.effects);
         s
     }
 
     fn text(&self) -> String {
-        let mut t = format!("music={}\neffects={}\ndifficulty={}\n", self.music, self.effects, self.difficulty as u8);
+        let mut t = format!("music={}\neffects={}\nvoice={}\ndifficulty={}\n", self.music, self.effects, self.voice, self.difficulty as u8);
         for (i, s) in self.stars.iter().enumerate() {
             t += &format!("map{i}={s}\n");
         }
@@ -82,13 +87,21 @@ mod tests {
 
     #[test]
     fn survives_a_round_trip() {
-        let s = Save { stars: [3, 1, 0], difficulty: Difficulty::Veteran, music: 2, effects: 10, read_only: false };
+        let s = Save { stars: [3, 1, 0], difficulty: Difficulty::Veteran, music: 2, effects: 10, voice: 3, read_only: false };
         assert_eq!(Save::parse(&s.text()), s);
     }
 
     #[test]
     fn ignores_nonsense() {
         assert_eq!(Save::parse("map99=3\nwhat\nmusic=zebra\nmusic=6\n"), Save::default());
+    }
+
+    #[test]
+    fn files_without_a_voice_still_load() {
+        let old = "music=4\neffects=5\ndifficulty=2\nmap0=3\nmap1=1\nmap2=0\n";
+        assert_eq!(Save::parse(old), Save { stars: [3, 1, 0], difficulty: Difficulty::Veteran, music: 4, effects: 5, voice: 5, read_only: false });
+        assert_eq!(Save::parse("music=0\neffects=0\n").voice, 0);
+        assert_eq!(Save::parse("voice=7\neffects=0\n").voice, 7);
     }
 
     #[test]

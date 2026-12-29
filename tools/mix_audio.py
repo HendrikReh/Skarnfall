@@ -27,7 +27,7 @@ def main():
     mix = np.zeros((2, int(SR * (length + 12))))
     clips, count = {}, {}
     for line in open(log, errors="ignore"):
-        m = re.match(r"SFX ([\d.]+) (\w+) (\d+) ([\d.]+) ([\d.]+)", line)
+        m = re.match(r"SFX ([\d.]+) ([\w/]+) (\d+) ([\d.]+) ([\d.]+)", line)
         if not m or not start <= float(m[1]) < start + length:
             continue
         t, name, turn, vol, pitch = float(m[1]) - start, m[2].lower(), m[3], float(m[4]), float(m[5])

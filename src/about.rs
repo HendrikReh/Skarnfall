@@ -7,7 +7,7 @@ pub const TAGLINE: &str = "Hold the Beacon. A tower defence game for Apple silic
 pub const COPYRIGHT: &str = "© 2026 Hendrik Reh";
 pub const LICENCE: &str = "Free for noncommercial use under the PolyForm Noncommercial License 1.0.0.";
 pub const ENGINE: &str = "Bevy 0.20.1, written in Rust";
-pub const THANKS: &str = "Bevy is open source, licensed under MIT or Apache 2.0.";
+pub const THANKS: &str = "Bevy: MIT or Apache 2.0. Speech model Kokoro-82M: Apache 2.0.";
 
 /// The Mac it runs on, as far as a bug report needs it.
 fn machine(graphics: Option<&RenderAdapterInfo>) -> [(&'static str, String); 2] {
@@ -32,7 +32,7 @@ pub fn facts(graphics: Option<&RenderAdapterInfo>) -> Vec<(&'static str, String)
     let mut facts = machine(graphics).to_vec();
     facts.extend([
         ("Engine", ENGINE.into()),
-        ("Made with", "Blender for the models, synthesized sound and music".into()),
+        ("Made with", "Blender, Kokoro, synthesized sound and music".into()),
         ("Progress", "~/Library/Application Support/Skarnfall".into()),
         ("Source", env!("CARGO_PKG_REPOSITORY").trim_start_matches("https://").into()),
     ]);

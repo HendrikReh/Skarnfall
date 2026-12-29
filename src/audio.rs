@@ -118,7 +118,7 @@ pub struct Clips(HashMap<Sound, Clip>);
 
 /// How far the music is pushed down right now, 0 to 1. Rises at once, recovers slowly.
 #[derive(Resource, Default)]
-pub struct Duck(f32);
+pub struct Duck(pub f32);
 
 #[derive(Component, PartialEq, Clone, Copy)]
 pub enum Music {

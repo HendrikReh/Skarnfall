@@ -16,8 +16,9 @@ waves after that.
 | **Menu** | **Tower panel** |
 | ![Main menu with three maps, difficulty, volume and an overview of the creatures](docs/screenshots/menu.png) | ![A selected tower with its range, damage, target, upgrade and selling price](docs/screenshots/tower-panel.png) |
 
-Every model comes from a Blender script, every sound and both music tracks are synthesized. The game plays offline, has no
-account and sends nothing.
+Every model comes from a Blender script, every sound effect and both music tracks are synthesized. The announcer was recorded
+with the open speech model [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M). The game plays offline, has no account and
+sends nothing.
 
 ## Install
 
@@ -60,15 +61,17 @@ main menu has a button that copies the version, your macOS version and your grap
 
 | Path | What |
 | --- | --- |
-| `src/data.rs` | Every tower, creature, map, wave and joke. Waves are written like `nib*12@0.5+3/1`: 12 nibs, 0.5 s apart, after 3 s, on the second road (roads count from 0) |
+| `src/data.rs` | Every tower, creature, map, wave, announcement and joke. Waves are written like `nib*12@0.5+3/1`: 12 nibs, 0.5 s apart, after 3 s, on the second road (roads count from 0) |
 | `src/combat.rs`, `src/bugs.rs` | Weapons and creatures |
 | `src/land.rs` | Hills, cliffs, table mountains, basins and what drifts through the air |
 | `src/world.rs` | Roads, scenery, light, camera |
+| `src/audio.rs`, `src/voice.rs` | Sounds and music, and the announcer |
 | `src/ui.rs` | Menu and controls on screen |
 | `src/dev.rs` | Test bot, screenshots and films |
 | `tools/build_models.py` | Models |
 | `tools/render_icons.py` | Interface icons and the app icon |
 | `tools/build_audio.py` | Sounds, the distant front and music (needs ffmpeg) |
+| `tools/build_voice.py` | The announcer’s recordings (needs Python 3.12, Kokoro and ffmpeg) |
 | `tools/mix_audio.py` | Mixes a logged battle to one file, to check the sound without playing (needs numpy and ffmpeg) |
 | `pages/` | Project page, player’s guide and help. A push to `main` that changes them publishes them |
 | `.beads/issues.jsonl` | What was done and what is still open, one task per line. `bd bootstrap` loads it into [Beads](https://github.com/gastownhall/beads) |
@@ -83,14 +86,21 @@ Blender -b --factory-startup -P tools/build_audio.py -- assets/audio
 
 Add names to rebuild only some of them, for example `-- assets/models sexton tower_mines`.
 
+The announcer’s words are in `LINES` in `src/data.rs`, because the game also shows them on screen. After changing them, record
+them again with a Python that has Kokoro. What else it needs is at the top of the script:
+
+```bash
+python tools/build_voice.py <model folder> assets/audio/voice
+```
+
 ## Test
 
 ```bash
 cargo test
 ```
 
-The tests cover the rules, the save file and the numbers in the player’s guide, so a changed tower also needs a changed
-guide. `tools/balance.sh` lets a bot play all nine combinations of map and difficulty and prints how each one ended.
+The tests cover the rules, the save file, the announcer’s recordings and the numbers in the player’s guide, so a changed
+tower also needs a changed guide. `tools/balance.sh` lets a bot play all nine combinations of map and difficulty and prints how each one ended.
 
 The bot can also take pictures without opening a window. This plays the second map on Regular at four times the speed and
 saves two pictures to `shots/`:
@@ -106,7 +116,10 @@ All options are listed at the top of `src/dev.rs`.
 © 2026 Hendrik Reh. The source is public, and the game is free for noncommercial use under the
 [PolyForm Noncommercial License 1.0.0](LICENSE.md). You may play it, read it, change it and share it, with or without your
 changes, as long as nobody makes money with it. Pass the licence and its "Required Notice" line on with every copy. This
-covers everything in this repository: code, models, pictures, sounds, music and texts.
+covers everything in this repository: code, models, pictures, sounds, music, recordings and texts.
+
+The speech model behind the announcer, [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) by hexgrad, is licensed under
+Apache 2.0. The model itself is not part of this repository or the game, only the recordings made with it are.
 
 Bevy and the other libraries the build downloads have their own licences. The files `AGENTS.md` and `CLAUDE.md` and the
 folders `.agents`, `.beads`, `.claude`, `.codex` and `.cursor` come from the issue tracker

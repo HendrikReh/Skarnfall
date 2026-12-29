@@ -743,6 +743,28 @@ pub fn endless_wave(n: usize, lanes: usize) -> Wave {
     w
 }
 
+/// Everything the announcer says: file name and words. The words also appear on screen, and
+/// tools/build_voice.py reads them from here. `Run::herald` decides when each one is due.
+/// Kinds of creature that turn up together for the first time share a line, in the order of `BUGS`.
+pub const LINES: &[(&str, &str)] = &[
+    ("map_1", "Ochre Flats. One road in. The road out has not been approved."),
+    ("map_2", "Pale Shelf. Two roads. You were issued one garrison."),
+    ("map_3", "The Undercroft. Two roads, two hives. You may complain to either."),
+    ("nib", "Nibs. Small, fast, and never just the one."),
+    ("drudge", "Drudges, in long columns. Somebody has approved overtime."),
+    ("veil", "Veils. They fly. Your mortars regret the inconvenience."),
+    ("brooder", "Brooders. Contents: five Nibs. Do not open near the Beacon."),
+    ("chorister", "Choristers. Their song heals the others. Please do not applaud."),
+    ("bulwark", "Bulwarks. Heavy armour. Bring a Lance, or bring an excuse."),
+    ("sexton", "Sextons. They travel underground. Only mines have the clearance."),
+    ("brooder_sexton", "Brooders on the road, Sextons under it. The road has been notified."),
+    ("cathedral", "Cathedral approaching. Attendance is compulsory."),
+    ("last_1", "Last wave. Three Bulwarks, and everyone they know."),
+    ("last_2", "Last wave. Bulwarks, Veils, and a choir to keep them healthy."),
+    ("last_3", "Last wave. Two Cathedrals. The Department was certain there was one."),
+    ("endless", "There is no last wave any more. Your shift has been extended."),
+];
+
 pub const BULLETINS: &[&str] = &[
     "Morale is up nine points since we stopped measuring it.",
     "Reminder: the Beacon is load-bearing. Please do not let anything eat it.",

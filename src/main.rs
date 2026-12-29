@@ -13,6 +13,7 @@ mod land;
 mod rig;
 mod save;
 mod ui;
+mod voice;
 mod world;
 
 use bevy::{asset::AssetPlugin, light::DirectionalLightShadowMap, prelude::*, time::TimeUpdateStrategy, window::WindowResolution};
@@ -33,8 +34,8 @@ fn main() {
     let testing = dev.active();
     let save = match (testing, std::env::var_os("SKARN_SAVE")) {
         (false, _) => save::Save::load(),
-        (true, Some(_)) => save::Save { music: 0, effects: 0, ..save::Save::load() },
-        (true, None) => save::Save { stars: [1; 3], music: 0, effects: 0, read_only: true, ..default() },
+        (true, Some(_)) => save::Save { music: 0, effects: 0, voice: 0, ..save::Save::load() },
+        (true, None) => save::Save { stars: [1; 3], music: 0, effects: 0, voice: 0, read_only: true, ..default() },
     };
     let run = Run::new(0, save.difficulty, true);
 
@@ -65,10 +66,12 @@ fn main() {
     .init_resource::<build::Hover>()
     .init_resource::<ui::PointerOverUi>()
     .init_resource::<audio::Duck>()
+    .init_resource::<voice::Announcer>()
     .add_message::<game::Action>()
     .add_message::<LoadLevel>()
     .add_message::<ui::RebuildUi>()
     .add_message::<audio::Sfx>()
+    .add_message::<voice::Say>()
     .add_message::<combat::Hit>()
     .add_observer(rig::attach_rig)
     .add_observer(ui::on_activate)
@@ -110,10 +113,11 @@ fn main() {
                 world::drive_camera,
                 build::draw_selection,
                 audio::play_sfx,
+                voice::announce,
                 audio::mix_music,
             )
                 .chain(),
-            (ui::rebuild, ui::forecast, ui::tooltip, ui::tower_panel, ui::live_text, ui::skin_buttons, game::scale_ui, dev::shots, dev::film).chain(),
+            (ui::rebuild, ui::forecast, ui::tooltip, ui::tower_panel, ui::live_text, ui::caption, ui::skin_buttons, game::scale_ui, dev::shots, dev::film).chain(),
         )
             .chain(),
     );

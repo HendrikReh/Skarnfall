@@ -20,6 +20,7 @@ use crate::{
     data::*,
     game::{Action, OVERCLOCK_COOLDOWN, Phase, Run, STRIKE_COOLDOWN},
     save::Save,
+    voice::Announcer,
 };
 
 const INK: Color = Color::srgba(0.050, 0.066, 0.070, 0.93);
@@ -82,6 +83,8 @@ pub struct CooldownFill(bool);
 pub struct CallButton;
 #[derive(Component)]
 pub struct Forecast;
+#[derive(Component)]
+pub struct Caption;
 #[derive(Component)]
 pub struct Tooltip;
 #[derive(Component)]
@@ -157,6 +160,7 @@ fn spoken(a: Action) -> String {
         Action::Endless => "Keep going".into(),
         Action::Music(d) => format!("Music {}", if d > 0 { "up" } else { "down" }),
         Action::Effects(d) => format!("Effects {}", if d > 0 { "up" } else { "down" }),
+        Action::Voice(d) => format!("Voice {}", if d > 0 { "up" } else { "down" }),
         Action::Cancel | Action::Place(..) | Action::Strike(_) => "Button".into(),
     }
 }
@@ -295,6 +299,7 @@ fn menu(p: &mut ChildSpawnerCommands, save: &Save, server: &AssetServer) {
             p.spawn(col(6.0)).with_children(|p| {
                 stepper(p, "Music", save.music, Action::Music);
                 stepper(p, "Effects", save.effects, Action::Effects);
+                stepper(p, "Voice", save.voice, Action::Voice);
             });
             p.spawn(col(6.0)).with_children(|p| {
                 for (a, label) in [(Action::About(true), "About"), (Action::Quit, "Quit")] {
@@ -344,8 +349,8 @@ fn hud(p: &mut ChildSpawnerCommands, run: &Run, server: &AssetServer) {
         });
     });
 
-    // Top centre: the wave.
-    p.spawn((Pickable::IGNORE, Node { position_type: PositionType::Absolute, top: px(16), width: percent(100), justify_content: JustifyContent::Center, ..default() })).with_children(|p| {
+    // Top centre: the wave, and what the announcer says about it.
+    p.spawn((Pickable::IGNORE, Node { position_type: PositionType::Absolute, top: px(16), width: percent(100), align_items: AlignItems::Center, ..col(8.0) })).with_children(|p| {
         p.spawn(panel(Node { padding: pad(16.0, 9.0), ..row(18.0) })).with_children(|p| {
             p.spawn((Pickable::IGNORE, Node { min_width: px(118), ..col(0.0) })).with_children(|p| {
                 p.spawn((text("", head(28.0), CREAM), Live::Wave));
@@ -355,6 +360,14 @@ fn hud(p: &mut ChildSpawnerCommands, run: &Run, server: &AssetServer) {
             p.spawn((CallButton, button(Action::CallWave, Node { padding: pad(16.0, 9.0), min_width: px(128), ..default() }, ORANGE, ORANGE_HI)))
                 .with_child((text("", bold(15.0), Color::srgb(0.10, 0.05, 0.02)), Live::Call));
         });
+        p.spawn((
+            Caption,
+            Pickable::IGNORE,
+            Node { display: Display::None, max_width: px(660), padding: pad(18.0, 8.0), border: UiRect::all(px(1)), border_radius: BorderRadius::all(px(6)), ..default() },
+            BackgroundColor(INK),
+            BorderColor::all(LINE),
+        ))
+        .with_child(text("", bold(17.0), CREAM));
     });
 
     // Top right: time.
@@ -512,6 +525,7 @@ fn pause(p: &mut ChildSpawnerCommands, save: &Save) {
             p.spawn(col(8.0)).with_children(|p| {
                 stepper(p, "Music", save.music, Action::Music);
                 stepper(p, "Effects", save.effects, Action::Effects);
+                stepper(p, "Voice", save.voice, Action::Voice);
             });
         });
         p.spawn(row(10.0)).with_children(|p| {
@@ -687,6 +701,23 @@ pub fn live_text(
         let d = if matches!(run.phase, Phase::Prep(_)) { Display::Flex } else { Display::None };
         if n.display != d {
             n.display = d;
+        }
+    }
+}
+
+/// The announcer's words, for everyone who plays without sound.
+pub fn caption(now: Res<Announcer>, mut boxes: Query<(&mut Node, &Children), With<Caption>>, mut texts: Query<&mut Text>) {
+    for (mut node, kids) in &mut boxes {
+        let d = if now.words.is_empty() { Display::None } else { Display::Flex };
+        if node.display != d {
+            node.display = d;
+        }
+        for k in kids {
+            if let Ok(mut t) = texts.get_mut(*k)
+                && t.0 != now.words
+            {
+                t.0 = now.words.into();
+            }
         }
     }
 }
