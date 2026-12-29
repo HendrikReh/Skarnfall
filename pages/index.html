@@ -32,6 +32,8 @@
       <a href="#towers">Towers</a>
       <a href="#maps">Maps</a>
       <a href="guide.html">Guide</a>
+      <a href="#install">Install</a>
+      <a class="outline" href="https://github.com/HendrikReh/Skarnfall">GitHub</a>
     </nav>
   </header>
 
@@ -44,9 +46,10 @@
         </div>
         <div>
           <div class="actions">
-            <a class="button" href="guide.html">Read the player’s guide</a>
+            <a class="button" href="#install">Install it yourself</a>
+            <a class="more" href="guide.html">Read the player’s guide</a>
           </div>
-          <p class="note">Plays offline. No account, no ads, no tracking. There is no public download.</p>
+          <p class="note">Plays offline. No account, no ads, no tracking.</p>
         </div>
       </div>
       <figure class="film" id="film">
@@ -234,13 +237,52 @@
       </div>
       <a class="shot" href="assets/tower-panel.png"><img src="assets/tower-panel.png" alt="The game with a selected tower: its range on the ground, a panel with damage, range, target, upgrade and sell, and the build bar at the bottom." width="1440" height="900" loading="lazy"></a>
     </section>
+
+    <section class="install" id="install" aria-labelledby="install-title">
+      <div class="wrap">
+        <h2 id="install-title">Report for duty</h2>
+        <p class="lead">There is no ready-made download. You build the game yourself with one command, and everything it needs is in the repository.</p>
+        <div class="columns">
+          <div>
+            <h3>What you need</h3>
+            <ul class="needs">
+              <li>a Mac with Apple silicon</li>
+              <li>Apple’s command line tools (<code class="whole">xcode-select --install</code>)</li>
+              <li>Rust 1.97.1 or newer from <a href="https://rustup.rs">rustup.rs</a></li>
+              <li>about 3&nbsp;GB of free space while building</li>
+            </ul>
+            <p>The first build downloads and compiles the Bevy game engine, so it takes several minutes. Later builds are quick.</p>
+            <p>Developed and tested on macOS&nbsp;27.3 with an M4&nbsp;Pro. If something goes wrong, see <a href="help.html">Help</a>.</p>
+          </div>
+          <ol class="commands">
+            <li>
+              <h3>Get the code</h3>
+              <div class="code"><pre tabindex="0"><code>git clone https://github.com/HendrikReh/Skarnfall.git
+cd Skarnfall</code></pre></div>
+            </li>
+            <li>
+              <h3>Build the app</h3>
+              <div class="code"><pre tabindex="0"><code>./tools/package.sh</code></pre></div>
+            </li>
+            <li>
+              <h3>Move it to your applications and play</h3>
+              <div class="code"><pre tabindex="0"><code>mv dist/Skarnfall.app /Applications/
+open /Applications/Skarnfall.app</code></pre></div>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer>
     <div class="wrap">
       <span>© 2026 Hendrik Reh</span>
+      <a href="https://github.com/HendrikReh/Skarnfall/blob/main/LICENSE.md">Licence</a>
+      <a href="https://github.com/HendrikReh/Skarnfall">Code</a>
       <a href="guide.html">Player’s guide</a>
       <a href="help.html">Help</a>
+      <a href="https://github.com/HendrikReh/Skarnfall/releases">What’s new</a>
       <a href="https://github.com/HendrikReh">More projects</a>
       <span class="legal">Built with Rust and Bevy. Models are made by a Blender script. Every shot, siren and explosion is synthesized, and so is the music. Free for noncommercial use.</span>
     </div>
