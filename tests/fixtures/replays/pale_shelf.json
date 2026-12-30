@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "simulation": 1,
+  "map": "pale_shelf",
+  "seed": 29,
+  "difficulty": "regular",
+  "ticks": 1440,
+  "batches": [
+    {"tick": 0, "actions": [{"place": ["muster", [19, 10]]}]},
+    {"tick": 39, "actions": [{"place": ["autocannon", [17, 10]]}]},
+    {"tick": 84, "actions": [{"place": ["muster", [19, 7]]}]},
+    {"tick": 129, "actions": [{"place": ["cryo", [20, 7]]}, "call_wave"]},
+    {"tick": 509, "actions": ["overclock"]},
+    {"tick": 1093, "actions": [{"strike": [5.082649, -0.6, -10.384192]}]}
+  ]
+}

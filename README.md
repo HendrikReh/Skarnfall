@@ -23,7 +23,7 @@ sends nothing.
 ## Install
 
 There is no ready-made download. You need a Mac with Apple silicon, Apple’s command line tools
-(`xcode-select --install`) and Rust 1.97.1 or newer from [rustup.rs](https://rustup.rs). Blender is only needed to change
+(`xcode-select --install`) and Rust 1.97.1 or newer from [rustup.rs](https://rustup.rs). Packaging uses Python 3.9 or newer with its standard library. Blender is only needed to change
 the models or sounds.
 
 ```bash
@@ -49,15 +49,25 @@ Developed and tested on macOS 27.3 with an M4 Pro.
 | N / F / Space | Next wave / game speed / pause |
 | W A S D or arrows, scroll or pinch, right-drag | Move, zoom, turn |
 
-Hold a map to unlock the next one. An untouched Beacon earns all three marks. After a win you can keep going into endless
-waves. Towers, creatures, difficulty and advice are in the [player’s guide](https://hendrikreh.github.io/Skarnfall/guide.html).
+Hold a map to unlock the next one. An untouched Beacon earns all three marks, on each of the three difficulties. After a win
+you can keep going into endless waves and try to beat your record. Towers, creatures, difficulty and advice are in the
+[player’s guide](https://hendrikreh.github.io/Skarnfall/guide.html).
 
-Progress is saved in `~/Library/Application Support/Skarnfall/progress.txt`.
+The main menu and pause screen have separate Music, Effects and Voice controls. Captions stay visible when Voice is off.
+Turn on **Reduce motion** to stop the menu battle, camera drift, shake, easing and the sweeping Beacon light. You can still
+move the camera and play at the chosen speed. Tower placement, tower selection and Skyfire targeting need a pointer.
+See [accessibility and controls](docs/development/accessibility.md) for tested inputs and limitations.
+
+Progress and preferences live in `~/Library/Application Support/Skarnfall/`. The game imports existing
+`progress.txt` files and keeps the originals. See [save recovery](docs/architecture/persistence.md) for details.
 
 Something does not work, or you have an idea? Open an [issue](https://github.com/HendrikReh/Skarnfall/issues). **About** in the
 main menu has a button that copies the version, your macOS version and your graphics chip for it.
 
 ## Change things
+
+Read the [engineering guide](docs/README.md), [contribution workflow](CONTRIBUTING.md),
+[privacy policy](SECURITY.md) and [changelog](CHANGELOG.md).
 
 | Path | What |
 | --- | --- |
@@ -67,14 +77,14 @@ main menu has a button that copies the version, your macOS version and your grap
 | `src/world.rs` | Roads, scenery, light, camera |
 | `src/audio.rs`, `src/voice.rs` | Sounds and music, and the announcer |
 | `src/ui.rs` | Menu and controls on screen |
-| `src/dev.rs` | Test bot, screenshots and films |
+| `src/garrison.rs`, `src/dev.rs` | Menu garrison, test bot, screenshots and films |
 | `tools/build_models.py` | Models |
 | `tools/render_icons.py` | Interface icons and the app icon |
 | `tools/build_audio.py` | Sounds, the distant front and music (needs ffmpeg) |
 | `tools/build_voice.py` | The announcer’s recordings (needs Python 3.12, Kokoro and ffmpeg) |
 | `tools/mix_audio.py` | Mixes a logged battle to one file, to check the sound without playing (needs numpy and ffmpeg) |
 | `pages/` | Project page, player’s guide and help. A push to `main` that changes them publishes them |
-| `.beads/issues.jsonl` | What was done and what is still open, one task per line. `bd bootstrap` loads it into [Beads](https://github.com/gastownhall/beads) |
+| `.beads/issues.jsonl` | Curated public task history. Local work uses Beads. `bd bootstrap` loads it into [Beads](https://github.com/gastownhall/beads) |
 
 `cargo run --release` starts the game from the source. The three scripts for models, icons and audio run inside Blender 5.3:
 
@@ -96,7 +106,7 @@ python tools/build_voice.py <model folder> assets/audio/voice
 ## Test
 
 ```bash
-cargo test
+cargo test --locked --release
 ```
 
 The tests cover the rules, the save file, the announcer’s recordings and the numbers in the player’s guide, so a changed
@@ -109,7 +119,8 @@ saves two pictures to `shots/`:
 SKARN_BOT=1:1:4 SKARN_SHOTS=30,60 cargo run --release
 ```
 
-All options are listed at the top of `src/dev.rs`.
+Source builds include the `developer` feature. The [Mac package](tools/package.sh) disables it.
+See [capture and test profiles](docs/development/testing.md) and the option list in [src/dev.rs](src/dev.rs).
 
 ## Licence
 

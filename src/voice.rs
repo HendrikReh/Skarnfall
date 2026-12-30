@@ -2,7 +2,7 @@
 
 use bevy::{audio::Volume, prelude::*};
 
-use crate::{audio::Duck, data::LINES, dev::Dev, game::Run, save::Save};
+use crate::{audio::Duck, data::LINES, game::Run, save::Save};
 
 /// Asks for a line from `LINES`. It cuts off the one before, so voices never pile up.
 #[derive(Message, Clone, PartialEq, Debug)]
@@ -38,7 +38,11 @@ pub struct Speaking;
 
 const LOUD: f32 = 0.85;
 /// How far the music steps back for it.
-const DUCK: f32 = 0.6;
+pub(crate) const DUCK: f32 = 0.6;
+
+pub(crate) fn volume(level: i8) -> Volume {
+    crate::audio::playback_volume(LOUD * level as f32 / 10.0)
+}
 
 #[allow(clippy::too_many_arguments)]
 pub fn announce(
@@ -47,7 +51,7 @@ pub fn announce(
     server: Res<AssetServer>,
     run: Res<Run>,
     save: Res<Save>,
-    dev: Res<Dev>,
+    #[cfg(feature = "developer")] dev: Option<Res<crate::dev::Dev>>,
     mut asked: MessageReader<Say>,
     mut now: ResMut<Announcer>,
     mut duck: ResMut<Duck>,
@@ -64,7 +68,6 @@ pub fn announce(
         *now = Announcer { words, file: format!("audio/voice/{line}.ogg"), wait: say.after, shown: say.after + 1.5 + words.len() as f32 * 0.055 };
         return;
     }
-    let volume = |v: i8| Volume::Linear(LOUD * v as f32 / 10.0);
     for (_, sink) in &mut speaking {
         let Some(mut sink) = sink else { continue };
         sink.set_volume(volume(save.voice));
@@ -79,7 +82,8 @@ pub fn announce(
     if now.wait > 0.0 {
         now.wait -= dt;
         if now.wait <= 0.0 {
-            if dev.log_sound {
+            #[cfg(feature = "developer")]
+            if dev.as_ref().is_some_and(|dev| dev.log_sound) {
                 println!("SFX {:.3} {} 1 {:.3} 1.000", time.elapsed_secs(), now.file.trim_start_matches("audio/").trim_end_matches(".ogg"), LOUD * 0.8);
             }
             if save.voice > 0 {
@@ -168,7 +172,6 @@ mod tests {
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(100)))
             .insert_resource(Run::new(0, Difficulty::Regular, false))
             .insert_resource(Save { voice, read_only: true, ..default() })
-            .init_resource::<Dev>()
             .init_resource::<Duck>()
             .init_resource::<Announcer>()
             .add_message::<Say>()

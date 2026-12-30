@@ -1,5 +1,9 @@
 //! Menu, HUD, build bar, tower panel and end screens.
 
+#[cfg(test)]
+mod accessibility;
+pub mod settings;
+
 use accesskit::{Node as AxNode, Role};
 use bevy::{
     a11y::{AccessibilityNode, ActionRequest},
@@ -43,6 +47,9 @@ pub struct PointerOverUi(pub bool);
 
 #[derive(Component)]
 pub struct UiRoot;
+
+#[derive(Component)]
+pub struct Modal;
 
 /// Swallows clicks so they do not reach the battlefield.
 #[derive(Component)]
@@ -161,11 +168,15 @@ fn spoken(a: Action) -> String {
         Action::Music(d) => format!("Music {}", if d > 0 { "up" } else { "down" }),
         Action::Effects(d) => format!("Effects {}", if d > 0 { "up" } else { "down" }),
         Action::Voice(d) => format!("Voice {}", if d > 0 { "up" } else { "down" }),
+        Action::ReduceMotion(on) => if on { "Turn on Reduce motion" } else { "Turn off Reduce motion" }.into(),
         Action::Cancel | Action::Place(..) | Action::Strike(_) => "Button".into(),
     }
 }
 fn icon(server: &AssetServer, name: &str, size: f32) -> impl Bundle {
-    (ImageNode::new(server.load(format!("icons/{name}.png"))), Node { width: px(size), height: px(size), flex_shrink: 0.0, ..default() }, Pickable::IGNORE)
+    // Bevy otherwise exposes a nameless image alongside the controls.
+    let mut ax = AxNode::new(Role::Image);
+    ax.set_hidden();
+    (AccessibilityNode(ax), ImageNode::new(server.load(format!("icons/{name}.png"))), Node { width: px(size), height: px(size), flex_shrink: 0.0, ..default() }, Pickable::IGNORE)
 }
 fn pad(h: f32, v: f32) -> UiRect {
     UiRect::axes(px(h), px(v))
@@ -173,21 +184,6 @@ fn pad(h: f32, v: f32) -> UiRect {
 fn wide(p: &mut ChildSpawnerCommands, label: &str, a: Action, main: bool) {
     let (c, h, t) = if main { (ORANGE, ORANGE_HI, Color::srgb(0.10, 0.05, 0.02)) } else { (INK_2, INK_3, CREAM) };
     p.spawn(button(a, Node { padding: pad(26.0, 11.0), min_width: px(150), ..default() }, c, h)).with_child(text(label, bold(17.0), t));
-}
-fn stepper(p: &mut ChildSpawnerCommands, label: &str, value: i8, act: fn(i8) -> Action) {
-    p.spawn(row(8.0)).with_children(|p| {
-        p.spawn((Node { width: px(50), ..default() },)).with_child(text(label, body(14.0), MUTED));
-        for (s, d) in [("−", -1i8), ("+", 1)] {
-            if d == 1 {
-                p.spawn(row(3.0)).with_children(|p| {
-                    for i in 0..10 {
-                        p.spawn((Node { width: px(5), height: px(14), border_radius: BorderRadius::all(px(1)), ..default() }, BackgroundColor(if i < value { TEAL } else { INK_3 })));
-                    }
-                });
-            }
-            p.spawn(button(act(d), Node { width: px(28), height: px(26), ..default() }, INK_2, INK_3)).with_child(text(s, bold(15.0), CREAM));
-        }
-    });
 }
 fn stars(p: &mut ChildSpawnerCommands, n: u8, size: f32) {
     p.spawn(row(size * 0.62)).with_children(|p| {
@@ -203,10 +199,25 @@ fn stars(p: &mut ChildSpawnerCommands, n: u8, size: f32) {
     });
 }
 
+/// The best results on a map, one line per difficulty. The chosen one stands out.
+fn results(p: &mut ChildSpawnerCommands, save: &Save, map: usize) {
+    p.spawn((Pickable::IGNORE, Node { flex_shrink: 0.0, ..col(5.0) })).with_children(|p| {
+        for d in Difficulty::ALL {
+            p.spawn((Pickable::IGNORE, row(0.0))).with_children(|p| {
+                p.spawn((Pickable::IGNORE, Node { width: px(76), ..default() })).with_child((settings::ResultLine(d), text(d.name(), bold(13.0), MUTED)));
+                let (marks, wave) = save.best(map, d);
+                stars(p, marks, 11.0);
+                p.spawn((Pickable::IGNORE, Node { width: px(80), justify_content: JustifyContent::FlexEnd, ..default() }))
+                    .with_child((settings::ResultLine(d), text(if wave > 0 { format!("endless {wave}") } else { String::new() }, body(13.0), MUTED)));
+            });
+        }
+    });
+}
+
 // ---------------------------------------------------------------- build / rebuild
 
 #[allow(clippy::too_many_arguments)]
-pub fn rebuild(mut msgs: MessageReader<RebuildUi>, mut commands: Commands, old: Query<Entity, With<UiRoot>>, run: Res<Run>, save: Res<Save>, server: Res<AssetServer>, graphics: Option<Res<RenderAdapterInfo>>) {
+pub fn rebuild(mut msgs: MessageReader<RebuildUi>, mut commands: Commands, old: Query<Entity, With<UiRoot>>, run: Res<Run>, save: Res<Save>, storage: Res<crate::save::Storage>, server: Res<AssetServer>, graphics: Option<Res<RenderAdapterInfo>>) {
     if msgs.is_empty() {
         return;
     }
@@ -216,6 +227,12 @@ pub fn rebuild(mut msgs: MessageReader<RebuildUi>, mut commands: Commands, old: 
     }
     let mut root = commands.spawn((UiRoot, Pickable::IGNORE, Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() }));
     root.with_children(|p| {
+        if let Some(message) = storage.notice() {
+            p.spawn((
+                Node { position_type: PositionType::Absolute, top: px(if run.demo { 12.0 } else { 100.0 }), left: px(if run.demo { 72.0 } else { 18.0 }), padding: pad(12.0, 6.0), ..default() },
+                GlobalZIndex(20), Pickable::IGNORE, BackgroundColor(INK),
+            )).with_child(text(message, bold(15.0), GOLD));
+        }
         if run.demo {
             menu(p, &save, &server);
             if run.about {
@@ -224,9 +241,9 @@ pub fn rebuild(mut msgs: MessageReader<RebuildUi>, mut commands: Commands, old: 
         } else {
             hud(p, &run, &server);
             if run.over() {
-                ending(p, &run);
+                ending(p, &run, &save);
             } else if run.paused {
-                pause(p, &save);
+                pause(p);
             }
         }
     });
@@ -275,7 +292,7 @@ fn menu(p: &mut ChildSpawnerCommands, save: &Save, server: &AssetServer) {
                         p.spawn(text(brief, body(14.0), MUTED));
                     });
                     if open {
-                        stars(p, save.stars[i], 13.0);
+                        results(p, save, i);
                     }
                 };
                 if open {
@@ -285,21 +302,14 @@ fn menu(p: &mut ChildSpawnerCommands, save: &Save, server: &AssetServer) {
                 }
             }
         });
-        p.spawn((Pickable::IGNORE, Node { align_items: AlignItems::FlexEnd, justify_content: JustifyContent::SpaceBetween, width: percent(100), ..row(18.0) })).with_children(|p| {
+        p.spawn(panel(Node { align_items: AlignItems::FlexEnd, justify_content: JustifyContent::SpaceBetween, width: percent(100), padding: pad(12.0, 10.0), ..row(12.0) })).with_children(|p| {
             p.spawn(col(8.0)).with_children(|p| {
                 p.spawn(text("Difficulty", body(14.0), MUTED));
-                p.spawn(row(6.0)).with_children(|p| {
-                    for d in Difficulty::ALL {
-                        let on = d == save.difficulty;
-                        p.spawn(button(Action::SetDifficulty(d), Node { padding: pad(14.0, 8.0), ..default() }, if on { TEAL } else { INK_2 }, if on { TEAL } else { INK_3 }))
-                            .with_child(text(d.name(), bold(15.0), if on { Color::srgb(0.03, 0.09, 0.09) } else { CREAM }));
-                    }
-                });
+                settings::difficulties(p);
+                settings::motion(p);
             });
             p.spawn(col(6.0)).with_children(|p| {
-                stepper(p, "Music", save.music, Action::Music);
-                stepper(p, "Effects", save.effects, Action::Effects);
-                stepper(p, "Voice", save.voice, Action::Voice);
+                settings::volumes(p);
             });
             p.spawn(col(6.0)).with_children(|p| {
                 for (a, label) in [(Action::About(true), "About"), (Action::Quit, "Quit")] {
@@ -422,6 +432,7 @@ fn hud(p: &mut ChildSpawnerCommands, run: &Run, server: &AssetServer) {
 
 fn overlay(p: &mut ChildSpawnerCommands, f: impl FnOnce(&mut ChildSpawnerCommands)) {
     p.spawn((
+        Modal,
         Panel,
         Hovered::default(),
         GlobalZIndex(10),
@@ -463,7 +474,7 @@ fn about_dialog(p: &mut ChildSpawnerCommands, graphics: Option<&RenderAdapterInf
     });
 }
 
-fn ending(p: &mut ChildSpawnerCommands, run: &Run) {
+fn ending(p: &mut ChildSpawnerCommands, run: &Run, save: &Save) {
     let won = run.phase == Phase::Won;
     overlay(p, |p| {
         p.spawn(col(2.0)).with_children(|p| {
@@ -476,9 +487,16 @@ fn ending(p: &mut ChildSpawnerCommands, run: &Run) {
             };
             p.spawn(text(line, body(17.0), CREAM));
         });
-        if won {
-            stars(p, run.stars(), 26.0);
-        }
+        p.spawn(row(18.0)).with_children(|p| {
+            if won {
+                stars(p, run.stars(), 26.0);
+            }
+            p.spawn(col(3.0)).with_children(|p| {
+                for (line, improved) in best_lines(run, save) {
+                    p.spawn(text(line, bold(16.0), if improved { GOLD } else { MUTED }));
+                }
+            });
+        });
         p.spawn(row(34.0)).with_children(|p| {
             let mins = format!("{}:{:02}", run.time as u32 / 60, run.time as u32 % 60);
             for (k, v) in [("Waves held", if won { run.wave } else { run.wave.saturating_sub(1) }.to_string()), ("Skarn killed", run.kills.to_string()), ("Ore earned", run.earned.to_string()), ("Time", mins)] {
@@ -502,7 +520,45 @@ fn ending(p: &mut ChildSpawnerCommands, run: &Run) {
     });
 }
 
-fn pause(p: &mut ChildSpawnerCommands, save: &Save) {
+/// Both lifetime results, even on a failed attempt. Each highlight belongs to its own mode.
+fn best_lines(run: &Run, save: &Save) -> [(String, bool); 2] {
+    let name = run.difficulty.name();
+    let (marks, wave) = save.best(run.map, run.difficulty);
+    let won = run.phase == Phase::Won;
+    let new_marks = won && run.record;
+    let new_wave = run.endless && run.record;
+    let title = if new_marks { "New best" } else { "Best" };
+    let endless = match wave {
+        0 => "Endless · No record yet".to_owned(),
+        _ if new_wave => format!("Endless · New record · Wave {wave}"),
+        _ => format!("Endless · Wave {wave}"),
+    };
+    [(format!("{title} on {name} · {marks} of 3 marks"), new_marks), (endless, new_wave)]
+}
+
+#[test]
+fn endings_show_both_bests_and_highlight_only_the_improvement() {
+    let mut run = Run::new(1, Difficulty::Veteran, false);
+    let mut save = Save::default();
+    run.phase = Phase::Lost;
+    assert!(best_lines(&run, &save)[1].0.contains("No record"));
+    save.keep_marks(1, run.difficulty, 2);
+    save.keep_endless(1, run.difficulty, 16);
+    for (phase, endless, record, flags) in [
+        (Phase::Lost, false, false, [false, false]),
+        (Phase::Won, false, true, [true, false]),
+        (Phase::Won, false, false, [false, false]),
+        (Phase::Lost, true, true, [false, true]),
+        (Phase::Lost, true, false, [false, false]),
+    ] {
+        (run.phase, run.endless, run.record) = (phase, endless, record);
+        let lines = best_lines(&run, &save);
+        assert!(lines[0].0.contains("2 of 3") && lines[1].0.contains("Wave 16"));
+        assert_eq!(lines.map(|(_, improved)| improved), flags);
+    }
+}
+
+fn pause(p: &mut ChildSpawnerCommands) {
     overlay(p, |p| {
         p.spawn(text("AT EASE", head(64.0), CREAM));
         p.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::FlexStart, ..row(30.0) }).with_children(|p| {
@@ -523,9 +579,8 @@ fn pause(p: &mut ChildSpawnerCommands, save: &Save) {
                 }
             });
             p.spawn(col(8.0)).with_children(|p| {
-                stepper(p, "Music", save.music, Action::Music);
-                stepper(p, "Effects", save.effects, Action::Effects);
-                stepper(p, "Voice", save.voice, Action::Voice);
+                settings::volumes(p);
+                settings::motion(p);
             });
         });
         p.spawn(row(10.0)).with_children(|p| {
@@ -538,8 +593,31 @@ fn pause(p: &mut ChildSpawnerCommands, save: &Save) {
 
 // ---------------------------------------------------------------- behaviour
 
-pub fn on_activate(ev: On<Activate>, acts: Query<&Act>, mut out: MessageWriter<Action>, mut sfx: MessageWriter<Sfx>) {
-    if let Ok(a) = acts.get(ev.entity) {
+/// AccessKit can address a button even when another panel covers it. Recheck
+/// new buttons after each rebuild, and the wave button when its display changes.
+#[allow(clippy::type_complexity)]
+pub fn sync_buttons(
+    parents: Query<&ChildOf>,
+    overlays: Query<(), With<Modal>>,
+    mut buttons: Query<(Entity, &Act, &Node, &mut AccessibilityNode), Or<(Added<Act>, (With<CallButton>, Changed<Node>))>>,
+) {
+    for (id, act, node, mut ax) in &mut buttons {
+        let covered = !overlays.is_empty() && !parents.iter_ancestors(id).any(|p| overlays.contains(p));
+        if covered || node.display == Display::None {
+            ax.set_hidden();
+            ax.remove_action(accesskit::Action::Click);
+            continue;
+        }
+        ax.clear_hidden();
+        ax.add_action(accesskit::Action::Click);
+        if act.0 == Action::Pause {
+            ax.set_label(if overlays.is_empty() { "Pause" } else { "Resume" });
+        }
+    }
+}
+
+pub fn on_activate(ev: On<Activate>, acts: Query<(&Act, &AccessibilityNode)>, mut out: MessageWriter<Action>, mut sfx: MessageWriter<Sfx>) {
+    if let Ok((a, ax)) = acts.get(ev.entity) && !ax.is_hidden() {
         out.write(a.0);
         // Picking and arming decide for themselves whether to click or refuse.
         if !matches!(a.0, Action::Pick(_) | Action::ArmStrike | Action::Upgrade(_) | Action::Sell(_) | Action::CycleTarget(_)) {
@@ -579,7 +657,7 @@ pub fn copy_report(
 /// Presses that arrive through macOS accessibility rather than the mouse.
 pub fn assistive_press(mut reqs: MessageReader<ActionRequest>, buttons: Query<(), With<Act>>, mut commands: Commands) {
     for r in reqs.read() {
-        if r.0.action == accesskit::Action::Click
+        if r.0.target_tree == accesskit::TreeId::ROOT && r.0.action == accesskit::Action::Click
             && let Some(entity) = Entity::try_from_bits(r.0.target_node.0)
             && buttons.contains(entity)
         {
@@ -595,10 +673,12 @@ pub fn drop_focus(mut focus: ResMut<InputFocus>) {
     }
 }
 
+#[allow(clippy::type_complexity, reason = "Bevy injects system parameters and query filters from this signature")]
 pub fn pointer_over_ui(panels: Query<&Hovered, Or<(With<Panel>, With<Button>)>>, mut over: ResMut<PointerOverUi>) {
     over.0 = panels.iter().any(|h| h.get());
 }
 
+#[allow(clippy::type_complexity, reason = "Bevy injects system parameters and query filters from this signature")]
 pub fn skin_buttons(selection: Res<Selection>, mut q: Query<(&Hovered, Has<Pressed>, &Skin, &Act, &mut BackgroundColor, &mut BorderColor)>) {
     for (h, pressed, skin, act, mut bg, mut border) in &mut q {
         let on = match (act.0, *selection) {

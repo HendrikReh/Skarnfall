@@ -712,23 +712,23 @@ mod tests {
 
     #[test]
     fn the_land_leaves_the_rules_alone() {
-        for m in 0..MAPS.len() {
+        for (m, map) in MAPS.iter().enumerate() {
             let f = Field::new(m);
-            let land = &MAPS[m].land;
-            assert!(f.features.len() >= land.mesas + land.basins, "{}: only {} features", MAPS[m].name, f.features.len());
+            let land = &map.land;
+            assert!(f.features.len() >= land.mesas + land.basins, "{}: only {} features", map.name, f.features.len());
             for a in &f.features {
-                assert!(f.path_distance(a.at) > a.r + 2.3, "{}: {a:?} stands in the road", MAPS[m].name);
-                assert!(a.h < 0.0 || f.air.iter().all(|l| l.distance(a.at) > a.r + 1.0), "{}: {a:?} stands in the way of flyers", MAPS[m].name);
+                assert!(f.path_distance(a.at) > a.r + 2.3, "{}: {a:?} stands in the road", map.name);
+                assert!(a.h < 0.0 || f.air.iter().all(|l| l.distance(a.at) > a.r + 1.0), "{}: {a:?} stands in the way of flyers", map.name);
             }
             // Most of the field stays free for towers.
             let free = (0..COLS * ROWS).filter(|k| f.can_build(IVec2::new(k % COLS, k / COLS))).count();
-            assert!(free > 200, "{}: {free} cells", MAPS[m].name);
+            assert!(free > 200, "{}: {free} cells", map.name);
         }
     }
 
     #[test]
     fn towers_stand_on_the_ground_and_mines_on_the_road() {
-        for m in 0..MAPS.len() {
+        for (m, map) in MAPS.iter().enumerate() {
             let f = Field::new(m);
             let relief = Relief::new(&f);
             for k in 0..COLS * ROWS {
@@ -737,10 +737,10 @@ mod tests {
                     let p = f.spot(TowerKind::Muster, c);
                     // The foundation reaches 0.93 down, and nothing sticks out above it.
                     let gap = p.y - f.land(p.xz());
-                    assert!((-0.001..0.80).contains(&gap), "{} {c}: {gap}", MAPS[m].name);
+                    assert!((-0.001..0.80).contains(&gap), "{} {c}: {gap}", map.name);
                 } else if f.can_place(TowerKind::Minefield, c) {
                     let p = f.spot(TowerKind::Minefield, c);
-                    assert!((p.y - relief.ground(p)).abs() < 0.06, "{} {c}", MAPS[m].name);
+                    assert!((p.y - relief.ground(p)).abs() < 0.06, "{} {c}", map.name);
                 }
             }
         }

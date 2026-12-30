@@ -20,6 +20,7 @@ use crate::{
     data::*,
     game::{Level, Models, Run},
     land::{Feature, Relief, features, ground_textures, outside, pool_level, pool_texture, rock_mesh, spawn_motes, terrain_mesh},
+    save::Save,
     ui::PointerOverUi,
 };
 
@@ -88,6 +89,17 @@ impl Lane {
     }
 }
 
+fn pick(rng: &mut StdRng, from: &[Scatter]) -> (&'static str, f32) {
+    let mut n = rng.random_range(0..from.iter().map(|s| s.1).sum());
+    let s = from.iter().find(|s| {
+        let hit = n < s.1;
+        n = n.saturating_sub(s.1);
+        hit
+    });
+    let (m, _, lo, hi) = *s.unwrap();
+    (m, rng.random_range(lo..hi))
+}
+
 #[derive(Resource)]
 pub struct Field {
     pub map: usize,
@@ -107,6 +119,8 @@ pub struct Field {
     pub features: Vec<Feature>,
     /// How high the foundation of a tower lies in each cell.
     level: Vec<f32>,
+    boulders: Vec<(IVec2, &'static str, f32, Quat)>,
+    scenery_rng: StdRng,
 }
 
 impl Field {
@@ -160,7 +174,19 @@ impl Field {
                 d += 0.25;
             }
         }
-        let mut field = Self { map, lanes, air, blocked, road, tunnels, open, towers: default(), decor: default(), beacon, features, level: vec![] };
+        // Keep the original draw order. Only these rocks affect legal placements.
+        let mut scenery_rng = StdRng::seed_from_u64(def.seed);
+        let mut boulders = Vec::with_capacity(15);
+        for _ in 0..4096 {
+            let cell = IVec2::new(scenery_rng.random_range(1..COLS - 1), scenery_rng.random_range(0..ROWS));
+            if blocked.insert(cell) {
+                let (model, scale) = pick(&mut scenery_rng, def.land.boulders);
+                let rotation = Quat::from_rotation_y(scenery_rng.random_range(0.0..TAU));
+                boulders.push((cell, model, scale, rotation));
+                if boulders.len() == 15 { break; }
+            }
+        }
+        let mut field = Self { boulders, scenery_rng, map, lanes, air, blocked, road, tunnels, open, towers: default(), decor: default(), beacon, features, level: vec![] };
         // The highest ground under the foundation counts, so that no hill pokes through it.
         let around: Vec<Vec2> = (0..9).map(|k| if k == 0 { Vec2::ZERO } else { Vec2::from_angle(k as f32 / 8.0 * TAU) * 0.85 }).collect();
         field.level = (0..COLS * ROWS)
@@ -195,7 +221,7 @@ impl Field {
     }
 
     pub fn can_build(&self, c: IVec2) -> bool {
-        !self.blocked.contains(&c) && !self.towers.contains_key(&c)
+        (0..COLS).contains(&c.x) && (0..ROWS).contains(&c.y) && !self.blocked.contains(&c) && !self.towers.contains_key(&c)
     }
 
     pub fn path_distance(&self, p: Vec2) -> f32 {
@@ -342,31 +368,11 @@ pub fn build_level(
         ));
     }
 
-    let mut rng = StdRng::seed_from_u64(def.seed);
+    let mut rng = field.scenery_rng.clone();
     let spin = |rng: &mut StdRng| Quat::from_rotation_y(rng.random_range(0.0..TAU));
-
-    let pick = |rng: &mut StdRng, from: &[Scatter]| {
-        let mut n = rng.random_range(0..from.iter().map(|s| s.1).sum());
-        let s = from.iter().find(|s| {
-            let hit = n < s.1;
-            n = n.saturating_sub(s.1);
-            hit
-        });
-        let (m, _, lo, hi) = *s.unwrap();
-        (m, rng.random_range(lo..hi))
-    };
-
-    // Inside the field: a few boulders that block building, plus small things that get cleared.
-    let mut placed = 0;
-    while placed < 15 {
-        let c = IVec2::new(rng.random_range(1..COLS - 1), rng.random_range(0..ROWS));
-        if field.can_build(c) {
-            let (m, s) = pick(&mut rng, land.boulders);
-            let p = cell_center(c);
-            commands.spawn((Level, Tinted, models.scene(m), Transform::from_xyz(p.x, relief.ground(p) - 0.03, p.z).with_rotation(spin(&mut rng)).with_scale(Vec3::splat(s))));
-            field.blocked.insert(c);
-            placed += 1;
-        }
+    for &(cell, model, scale, rotation) in &field.boulders {
+        let p = cell_center(cell);
+        commands.spawn((Level, Tinted, models.scene(model), Transform::from_xyz(p.x, relief.ground(p) - 0.03, p.z).with_rotation(rotation).with_scale(Vec3::splat(scale))));
     }
     for _ in 0..150 {
         let c = IVec2::new(rng.random_range(0..COLS), rng.random_range(0..ROWS));
@@ -466,7 +472,8 @@ pub fn build_level(
 #[derive(Component)]
 pub struct BeaconSweep;
 
-pub fn sweep_beacon(time: Res<Time<Real>>, mut q: Query<&mut Transform, With<BeaconSweep>>) {
+pub fn sweep_beacon(time: Res<Time<Real>>, save: Res<Save>, mut q: Query<&mut Transform, With<BeaconSweep>>) {
+    if save.reduce_motion { return; }
     for mut t in &mut q {
         t.rotate_y(time.delta_secs() * 0.55);
     }
@@ -532,6 +539,7 @@ pub fn drive_camera(
     mut wheel: MessageReader<MouseWheel>,
     mut pinch: MessageReader<PinchGesture>,
     over_ui: Res<PointerOverUi>,
+    save: Res<Save>,
     run: Res<Run>,
     mut rig: ResMut<CameraRig>,
     mut cam: Single<&mut Transform, With<MainCamera>>,
@@ -541,7 +549,7 @@ pub fn drive_camera(
         // Menu backdrop: slow drift around the field.
         wheel.clear();
         pinch.clear();
-        let t = time.elapsed_secs();
+        let t = if save.reduce_motion { 0.0 } else { time.elapsed_secs() };
         rig.focus = Vec3::new(4.5 + (t * 0.06).sin() * 3.0, 0.0, 0.5 + (t * 0.045).cos() * 1.5);
         rig.yaw = 0.30 + (t * 0.05).sin() * 0.22;
         rig.dist = 30.0;
@@ -580,10 +588,16 @@ pub fn drive_camera(
         rig.focus = rig.focus.clamp(Vec3::new(-24.0, 0.0, -14.0), Vec3::new(24.0, 0.0, 15.0));
     }
 
-    let k = 1.0 - (-dt * if run.demo { 1.5 } else { 11.0 }).exp();
-    let (f, y, d) = rig.cur;
-    rig.cur = (f.lerp(rig.focus, k), y + (rig.yaw - y) * k, d + (rig.dist - d) * k);
-    rig.shake = (rig.shake - dt * 1.6).max(0.0);
+    if save.reduce_motion {
+        // Keep direct camera controls, without easing or residual impact shake.
+        rig.cur = (rig.focus, rig.yaw, rig.dist);
+        rig.shake = 0.0;
+    } else {
+        let k = 1.0 - (-dt * if run.demo { 1.5 } else { 11.0 }).exp();
+        let (f, y, d) = rig.cur;
+        rig.cur = (f.lerp(rig.focus, k), y + (rig.yaw - y) * k, d + (rig.dist - d) * k);
+        rig.shake = (rig.shake - dt * 1.6).max(0.0);
+    }
     let (f, y, d) = rig.cur;
     // Zooming in also tips the view toward the horizon.
     let tilt = if run.demo { 0.60 } else { 0.66 + 0.28 * smooth(14.0, 46.0, d) };
@@ -610,10 +624,22 @@ mod tests {
     }
 
     #[test]
+    fn seeded_rocks_block_the_same_cells_before_any_model_loads() {
+        for map in 0..MAPS.len() {
+            let field = Field::new(map);
+            assert_eq!(field.boulders.len(), 15);
+            assert_eq!(field.boulders, Field::new(map).boulders);
+            for (cell, ..) in field.boulders.iter() {
+                assert!(!field.can_build(*cell) && !field.road.contains(cell));
+            }
+        }
+    }
+
+    #[test]
     fn mines_on_the_road_and_nothing_else() {
-        for m in 0..MAPS.len() {
+        for (m, map) in MAPS.iter().enumerate() {
             let f = Field::new(m);
-            assert!(f.road.len() > 30, "{}", MAPS[m].name);
+            assert!(f.road.len() > 30, "{}", map.name);
             for x in 0..COLS {
                 for y in 0..ROWS {
                     let c = IVec2::new(x, y);
@@ -627,16 +653,16 @@ mod tests {
 
     #[test]
     fn worms_dive_and_surface_on_every_road() {
-        for m in 0..MAPS.len() {
+        for (m, map) in MAPS.iter().enumerate() {
             let f = Field::new(m);
             assert!(f.tunnels.len() >= 10 && f.tunnels.is_subset(&f.road));
             for (l, w) in f.lanes.iter().zip(&f.open) {
-                assert!(w.len() >= 4, "{}: {w:?}", MAPS[m].name);
+                assert!(w.len() >= 4, "{}: {w:?}", map.name);
                 let tunnels: Vec<f32> = w.windows(2).map(|p| p[1].0 - p[0].1).collect();
-                assert!(tunnels.iter().all(|t| *t < 20.0), "{}: {tunnels:?}", MAPS[m].name);
+                assert!(tunnels.iter().all(|t| *t < 20.0), "{}: {tunnels:?}", map.name);
                 // Mines have to matter: out of reach for a good part of the road, but not for most of it.
                 let safe = tunnels.iter().map(|t| t - WORM_LEN).sum::<f32>() / l.len;
-                assert!((0.35..0.55).contains(&safe), "{}: {safe}", MAPS[m].name);
+                assert!((0.35..0.55).contains(&safe), "{}: {safe}", map.name);
                 // The guns around the Beacon always get their chance.
                 assert!(w.last().unwrap().1 > l.len && l.len - w.last().unwrap().0 >= 7.0);
             }

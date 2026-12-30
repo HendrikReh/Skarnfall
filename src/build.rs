@@ -108,7 +108,14 @@ pub fn build_actions(
     mut fx: Fx,
 ) {
     for a in actions.read() {
-        if run.over() {
+        if run.over() || (run.paused && *a != Action::Cancel) {
+            continue;
+        }
+        // A sale removes the cell immediately. ECS despawning is deferred, so later
+        // messages can still see the old entity, even if its cell was reused.
+        if let Action::Sell(e) | Action::Upgrade(e) | Action::CycleTarget(e) = *a
+            && !towers.get(e).is_ok_and(|t| field.towers.get(&t.cell) == Some(&e))
+        {
             continue;
         }
         match *a {

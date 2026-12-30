@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "simulation": 1,
+  "map": "ochre_flats",
+  "seed": 11,
+  "difficulty": "regular",
+  "ticks": 720,
+  "batches": [
+    {"tick": 0, "actions": [{"place": ["muster", [15, 6]]}]},
+    {"tick": 35, "actions": [{"place": ["autocannon", [9, 9]]}]},
+    {"tick": 85, "actions": [{"place": ["muster", [15, 5]]}]},
+    {"tick": 124, "actions": ["call_wave"]}
+  ]
+}

@@ -1,22 +1,28 @@
 //! Skarnfall: Hold the Beacon. A tower defence game for Apple silicon Macs.
 
+#![forbid(unsafe_code)]
+
 mod about;
 mod audio;
 mod bugs;
 mod build;
 mod combat;
 mod data;
+#[cfg(feature = "developer")]
 mod dev;
+mod garrison;
 mod fx;
 mod game;
 mod land;
+#[cfg(test)]
+mod properties;
 mod rig;
 mod save;
 mod ui;
 mod voice;
 mod world;
 
-use bevy::{asset::AssetPlugin, light::DirectionalLightShadowMap, prelude::*, time::TimeUpdateStrategy, window::WindowResolution};
+use bevy::{asset::AssetPlugin, light::DirectionalLightShadowMap, prelude::*, window::WindowResolution};
 
 use game::{LoadLevel, Run};
 
@@ -25,18 +31,58 @@ fn asset_dir() -> String {
     let bundled = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.parent()?.join("Resources/assets")));
     match bundled {
         Some(p) if p.is_dir() => p.to_string_lossy().into_owned(),
+        #[cfg(feature = "developer")]
         _ => concat!(env!("CARGO_MANIFEST_DIR"), "/assets").into(),
+        // Bevy resolves relative paths against the runtime manifest or executable directory.
+        #[cfg(not(feature = "developer"))]
+        _ => "assets".into(),
     }
 }
 
 fn main() {
-    let dev = dev::Dev::from_env();
-    let testing = dev.active();
-    let save = match (testing, std::env::var_os("SKARN_SAVE")) {
-        (false, _) => save::Save::load(),
-        (true, Some(_)) => save::Save { music: 0, effects: 0, voice: 0, ..save::Save::load() },
-        (true, None) => save::Save { stars: [1; 3], music: 0, effects: 0, voice: 0, read_only: true, ..default() },
+    #[cfg(feature = "developer")]
+    let dev = dev::Dev::from_env().unwrap_or_else(|name| {
+        eprintln!("Invalid developer setting {name}");
+        std::process::exit(2)
+    });
+    #[cfg(feature = "developer")]
+    let session = dev::replay::Session::from_env(&dev).unwrap_or_else(|error| {
+        eprintln!("Invalid trace configuration: {error}");
+        std::process::exit(2)
+    });
+    #[cfg(feature = "developer")]
+    if session.as_ref().is_some_and(dev::replay::Session::headless) {
+        if !session.unwrap().run_headless() {
+            std::process::exit(1);
+        }
+        return;
+    }
+    #[cfg(feature = "developer")]
+    let playback = session.as_ref().and_then(dev::replay::Session::playback);
+    #[cfg(not(feature = "developer"))]
+    let playback: Option<(usize, data::Difficulty)> = None;
+    let replaying = playback.is_some();
+    #[cfg(feature = "developer")]
+    let (testing, save, storage) = if dev.active() || session.is_some() {
+        let (mut save, storage) = if dev.scratch {
+            save::Storage::open(std::path::Path::new("target/skarnfall-profile"))
+        } else {
+            (save::Save { stars: [[1, 0, 0]; 3], read_only: true, ..default() }, save::Storage::disabled())
+        };
+        let hidden = dev.active() || replaying;
+        if hidden {
+            (save.music, save.effects, save.voice) = (0, 0, 0);
+        }
+        if let Some((_, level)) = playback {
+            save.difficulty = level;
+        }
+        (hidden, save, storage)
+    } else {
+        let (save, storage) = save::Storage::load();
+        (false, save, storage)
     };
+    #[cfg(not(feature = "developer"))]
+    let (testing, (save, storage)) = (false, save::Storage::load());
     let run = Run::new(0, save.difficulty, true);
 
     let mut app = App::new();
@@ -55,7 +101,7 @@ fn main() {
     )
     .insert_resource(ClearColor(Color::BLACK))
     .insert_resource(DirectionalLightShadowMap { size: 4096 })
-    .insert_resource(dev)
+    .insert_resource(storage)
     .insert_resource(save)
     .insert_resource(run)
     .insert_resource(world::Field::new(0))
@@ -77,27 +123,27 @@ fn main() {
     .add_observer(ui::on_activate)
     .add_systems(
         Startup,
-        (world::spawn_camera, game::load_models, bugs::load_bars, fx::load_fx, build::load_build, combat::load_strike, audio::load_audio, open_menu),
+        (world::spawn_camera, game::load_models, bugs::load_bars, fx::load_fx, build::load_build, combat::load_strike, audio::load_audio,
+            move |mut load: MessageWriter<LoadLevel>| {
+                load.write(LoadLevel { map: playback.map_or(0, |p| p.0), demo: !replaying });
+            }),
     )
-    // Input and rules first, then the simulation, then everything that only shows it.
+    // Collect input once per displayed frame, before Bevy consumes its fixed steps.
+    .add_systems(
+        RunFixedMainLoop,
+        (
+            (ui::drop_focus, ui::assistive_press, ui::pointer_over_ui, build::track_hover, game::keyboard, build::click_world,
+                #[cfg(feature = "developer")]
+                dev::bot,
+                garrison::stage_demo).chain().run_if(move || !replaying),
+            (build::build_actions, game::run_actions, ui::copy_report).chain().run_if(move || !replaying),
+            game::load_level,
+            game::apply_speed,
+        ).chain().in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
+    )
     .add_systems(
         Update,
         (
-            (ui::drop_focus, ui::assistive_press, ui::pointer_over_ui, build::track_hover, game::keyboard, build::click_world, dev::bot, dev::stage_demo).chain(),
-            (build::build_actions, game::run_actions, ui::copy_report, game::load_level, game::apply_speed).chain(),
-            (
-                game::wave_flow,
-                bugs::move_bugs,
-                bugs::bug_specials,
-                combat::barricades,
-                combat::towers_fire,
-                combat::projectiles,
-                combat::strikes,
-                combat::apply_hits,
-                bugs::reap,
-                bugs::dying,
-            )
-                .chain(),
             (
                 bugs::animate_bugs,
                 bugs::animate_worms,
@@ -117,32 +163,63 @@ fn main() {
                 audio::mix_music,
             )
                 .chain(),
-            (ui::rebuild, ui::forecast, ui::tooltip, ui::tower_panel, ui::live_text, ui::caption, ui::skin_buttons, game::scale_ui, dev::shots, dev::film).chain(),
+            (save::persist, ui::rebuild, ui::forecast, ui::tooltip, ui::tower_panel, ui::live_text, ui::sync_buttons, ui::settings::sync, ui::caption, ui::skin_buttons, game::scale_ui,
+                #[cfg(feature = "developer")]
+                dev::shots,
+                #[cfg(feature = "developer")]
+                dev::film).chain(),
         )
             .chain(),
     );
-    if testing {
-        app.add_systems(PostStartup, dev::off_screen);
-    }
-    if app.world().resource::<dev::Dev>().filming() {
-        // A fixed step keeps the film smooth however long each frame takes to save.
-        app.insert_resource(TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f32(1.0 / 30.0)));
+    install_simulation(&mut app);
+    #[cfg(feature = "developer")]
+    {
+        if testing {
+            app.add_systems(PostStartup, dev::off_screen);
+        }
+        if dev.filming() {
+            app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f32(1.0 / 30.0)));
+        }
+        if let Some(session) = session {
+            session.install(&mut app);
+        }
+        app.insert_resource(dev);
     }
     app.add_systems(Last, leave);
     app.run();
 }
 
+/// Combat receives the same delta at 1× and 3×. A defeat also stops any
+/// remaining catch-up ticks in this frame, before virtual time is paused.
+fn install_simulation(app: &mut App) {
+    app.insert_resource(Time::<Fixed>::from_hz(60.0))
+        .add_systems(
+            FixedUpdate,
+            (
+                game::wave_flow,
+                bugs::move_bugs,
+                bugs::bug_specials,
+                combat::barricades,
+                combat::towers_fire,
+                combat::projectiles,
+                combat::strikes,
+                combat::apply_hits,
+                bugs::reap,
+                bugs::dying,
+            )
+                .chain()
+                .run_if(|run: Res<Run>| !run.paused && run.phase != game::Phase::Lost),
+        );
+}
+
 /// Quit at once. Bevy's orderly shutdown can lock up on macOS: the main thread waits for the render
-/// thread, which waits for the main thread when it is just changing the window's surface. Progress is
-/// written to disk whenever it changes, so there is nothing left to save here.
-fn leave(mut exits: MessageReader<AppExit>) {
+/// thread, which waits for the main thread when it is just changing the window's surface. Retry any pending write before leaving.
+fn leave(mut exits: MessageReader<AppExit>, save: Res<save::Save>, mut storage: ResMut<save::Storage>) {
+    if exits.is_empty() { return; }
+    storage.flush(&save, f64::INFINITY);
     match exits.read().next() {
         Some(AppExit::Error(code)) => std::process::exit(code.get().into()),
         Some(AppExit::Success) => std::process::exit(0),
         None => {}
     }
-}
-
-fn open_menu(mut load: MessageWriter<LoadLevel>) {
-    load.write(LoadLevel { map: 0, demo: true });
 }

@@ -1,0 +1,337 @@
+{
+  "inventory_sha256": "06913abf9c1c82a66f9e4f8809e0d54bd1d8bc88f9e488fb56247a45f4474f30",
+  "texts": {
+    "Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "FiraMono-LICENSE.txt": "587dd9548304fd421cd254f7550bd101c1250ffc95417f2f7f92d55b44ecbe53",
+    "MIT-grant.txt": "748c15c2a285ef74aec280f2e72bd98482b96bd0e2da0d8f0fde934fa88e2e16",
+    "MikkTSpace-Zlib.txt": "9ae731b25215baa2b2d6047bf537fb2312f2003a6a05d3d4552010455b1e9fb0",
+    "accesskit-AUTHORS.txt": "3bab8c36f6a85657504aaefb37c7ff34e29b8c917290f3d28a1f0920c992e502",
+    "accesskit-LICENSE-APACHE.txt": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "accesskit-LICENSE-MIT.txt": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+    "accesskit-LICENSE.chromium.txt": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308",
+    "bevy-CREDITS.md.txt": "eba73804d1b1a8475ecda4ff4023c5ee7c3219119b084056c909712f37591e1d",
+    "bevy-LICENSE-APACHE.txt": "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9",
+    "bevy-LICENSE-MIT.txt": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1",
+    "cargo-mutants-LICENSE.txt": "479cbeb2506157776cf80abe31df18065d0fe50b5816ff77bfd75d5deb04ab5c",
+    "constgebra-Cargo.toml.txt": "dd3370ff7a11ee8ac10e8f96f9ba599c1fb2cd73379a301f43ea056fa2e7b87c",
+    "encase-LICENSE.txt": "8876cdca96eb380d16d5ea32bf4529d85e87dedc7765ae2861a9bec7f34acbed",
+    "gilrs-LICENSE-APACHE.txt": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+    "gilrs-LICENSE-MIT.txt": "74497fa3c93ebb5ec32d85de117469cb3fab3276f7c02426f14c0f19f31f4424",
+    "objc2-LICENSE.md.txt": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54",
+    "objc2-LICENSE.txt": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5",
+    "profiling-LICENSE-APACHE.txt": "10d30a673cd5e9349bdc02aeb48f14b3386d27d0da32df8f0a555d4aa16aa551",
+    "profiling-LICENSE-MIT.txt": "c8167fdeeed46d3f244d3f85c5bf998ce889343691c32be2c61a8bc4b5c08333",
+    "rust-dispatch-Cargo.toml.txt": "05c60b829931ef7f1f130735843c11f5cf9cc69546eca5fc941d014781c68e31",
+    "sample-LICENSE-APACHE.txt": "756c8d2ab2dc24f256e1455b5f03937f4933d83d7bc9f2d55009fc962377d512",
+    "sample-LICENSE-MIT.txt": "b1d6df41ed3aa96806e74c729444d7c121d90e6660a6aed01d298e03fde475a0",
+    "taffy-LICENSE.txt": "f97daf1a0124413dccf399a4e6626b4b74acd05282f80b6d64ac82225650b77a",
+    "wesl-rs-COPYRIGHT.txt": "ccef2f8fb35b3f36bc94b4084a188f7a20243c6eb6f94f48be9767115cbb763d",
+    "wesl-rs-LICENSE-APACHE.txt": "59899c6091b540582ed617e8eeaac4919dc985ccfc35459ee9752b699be5205b",
+    "wesl-rs-LICENSE-MIT.txt": "1847e0e0698142ed4347c1441a9fa81c8fbddd44b1d8bbcd5e3647f991759d7f"
+  },
+  "reviews": [
+    {
+      "repository": "https://github.com/AccessKit/accesskit",
+      "revision": "a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969",
+      "crates": {
+        "accesskit 0.24.1": "MIT OR Apache-2.0"
+      },
+      "files": {
+        "AUTHORS": "accesskit-AUTHORS.txt",
+        "LICENSE-APACHE": "accesskit-LICENSE-APACHE.txt",
+        "LICENSE-MIT": "accesskit-LICENSE-MIT.txt",
+        "LICENSE.chromium": "accesskit-LICENSE.chromium.txt"
+      }
+    },
+    {
+      "repository": "https://github.com/AccessKit/accesskit",
+      "revision": "c88605b96d04431f9c3c792464a0f2f253480e94",
+      "crates": {
+        "accesskit_consumer 0.38.0": "MIT OR Apache-2.0",
+        "accesskit_macos 0.26.3": "MIT OR Apache-2.0",
+        "accesskit_winit 0.33.2": "Apache-2.0"
+      },
+      "files": {
+        "AUTHORS": "accesskit-AUTHORS.txt",
+        "LICENSE-APACHE": "accesskit-LICENSE-APACHE.txt",
+        "LICENSE-MIT": "accesskit-LICENSE-MIT.txt",
+        "LICENSE.chromium": "accesskit-LICENSE.chromium.txt"
+      }
+    },
+    {
+      "repository": "https://github.com/DioxusLabs/taffy",
+      "revision": "77f385683c1d698c91a23a259f87fdddf26925fb",
+      "crates": {
+        "taffy 0.14.0": "MIT"
+      },
+      "files": {
+        "LICENSE": "taffy-LICENSE.txt"
+      }
+    },
+    {
+      "repository": "https://github.com/SSheldon/rust-dispatch",
+      "revision": "82d6c7a5b75dc0c71c3f46f87bb6c16a476f7748",
+      "crates": {
+        "dispatch 0.2.0": "MIT"
+      },
+      "files": {
+        "Cargo.toml": "rust-dispatch-Cargo.toml.txt",
+        "https://opensource.org/license/mit": "MIT-grant.txt"
+      },
+      "basis": "MIT declared by Steven Sheldon in the crate manifest. No standalone licence at this revision."
+    },
+    {
+      "repository": "https://github.com/aclysma/profiling",
+      "revision": "8271551172eb6fa4cba47369aedd93790c623df9",
+      "crates": {
+        "profiling 1.0.18": "MIT OR Apache-2.0"
+      },
+      "files": {
+        "LICENSE-APACHE": "profiling-LICENSE-APACHE.txt",
+        "LICENSE-MIT": "profiling-LICENSE-MIT.txt"
+      }
+    },
+    {
+      "repository": "https://github.com/bevyengine/bevy",
+      "revision": "a0577b5c6a7b208719dd761c5c6a7a539e472a97",
+      "crates": {
+        "bevy_scene_macros 0.20.1": "MIT OR Apache-2.0"
+      },
+      "files": {
+        "CREDITS.md": "bevy-CREDITS.md.txt",
+        "LICENSE-APACHE": "bevy-LICENSE-APACHE.txt",
+        "LICENSE-MIT": "bevy-LICENSE-MIT.txt"
+      }
+    },
+    {
+      "repository": "https://github.com/bevyengine/bevy",
+      "revision": "a0577b5c6a7b208719dd761c5c6a7a539e472a97",
+      "crates": {
+        "bevy_text 0.20.1": "MIT OR Apache-2.0"
+      },
+      "files": {
+        "assets/fonts/FiraMono-LICENSE": "FiraMono-LICENSE.txt"
+      },
+      "basis": "SIL Open Font License for the bundled Fira Mono subset.",
+      "supplement": true
+    },
+    {
+      "repository": "https://github.com/bevyengine/bevy_mikktspace",
+      "revision": "9de78a281bca0505142da521eb5152146da28656",
+      "crates": {
+        "bevy_mikktspace 1.0.0": "Zlib AND (MIT OR Apache-2.0)"
+      },
+      "files": {
+        "src/lib.rs#L138-L154": "MikkTSpace-Zlib.txt"
+      },
+      "basis": "Zlib notice from the source header of the Rust reimplementation of MikkTSpace.",
+      "supplement": true
+    },
+    {
+      "repository": "https://github.com/gfx-rs/rspirv",
+      "revision": "8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4",
+      "crates": {
+        "spirv 0.4.0+sdk-1.4.341.0": "Apache-2.0"
+      },
+      "files": {
+        "LICENSE": "Apache-2.0.txt"
+      }
+    },
+    {
+      "repository": "https://github.com/knickish/constgebra",
+      "revision": "eae8e094e5779f42f1db2a7adf9036aa33744bc8",
+      "crates": {
+        "constgebra 0.1.4": "MIT OR Apache-2.0"
+      },
+      "files": {
+        "Cargo.toml": "constgebra-Cargo.toml.txt",
+        "https://www.apache.org/licenses/LICENSE-2.0.txt": "Apache-2.0.txt"
+      },
+      "basis": "Apache-2.0 option declared in the crate manifest. No standalone licence at this revision."
+    },
+    {
+      "repository": "https://github.com/madsmtm/objc2",
+      "revision": "4fc083f1c6d6784577e38b0ee8dbd344481e2fd2",
+      "crates": {
+        "block2 0.5.1": "MIT",
+        "objc-sys 0.3.5": "MIT"
+      },
+      "files": {
+        "LICENSE.txt": "objc2-LICENSE.txt"
+      }
+    },
+    {
+      "repository": "https://github.com/madsmtm/objc2",
+      "revision": "5237cbf081d04ef75a1f6a207b4018e7c1ae7438",
+      "crates": {
+        "objc2 0.5.3": "MIT"
+      },
+      "files": {
+        "LICENSE.txt": "objc2-LICENSE.txt"
+      }
+    },
+    {
+      "repository": "https://github.com/madsmtm/objc2",
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "crates": {
+        "objc2-app-kit 0.3.2": "Zlib OR Apache-2.0 OR MIT",
+        "objc2-audio-toolbox 0.3.2": "Zlib OR Apache-2.0 OR MIT",
+        "objc2-core-audio 0.3.2": "Zlib OR Apache-2.0 OR MIT",
+        "objc2-core-audio-types 0.3.2": "Zlib OR Apache-2.0 OR MIT",
+        "objc2-core-foundation 0.3.2": "Zlib OR Apache-2.0 OR MIT",
+        "objc2-core-graphics 0.3.2": "Zlib OR Apache-2.0 OR MIT",
+        "objc2-core-text 0.3.2": "Zlib OR Apache-2.0 OR MIT",
+        "objc2-foundation 0.3.2": "MIT",
+        "objc2-io-kit 0.3.2": "Zlib OR Apache-2.0 OR MIT",
+        "objc2-io-surface 0.3.2": "Zlib OR Apache-2.0 OR MIT",
+        "objc2-metal 0.3.2": "Zlib OR Apache-2.0 OR MIT",
+        "objc2-quartz-core 0.3.2": "Zlib OR Apache-2.0 OR MIT"
+      },
+      "files": {
+        "LICENSE.md": "objc2-LICENSE.md.txt",
+        "https://github.com/madsmtm/objc2/blob/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt": "objc2-LICENSE.txt",
+        "https://opensource.org/license/mit": "MIT-grant.txt"
+      },
+      "basis": "MIT option. Maintained by Mads Marquart and contributors. Earlier upstream MIT notice retained for Steven Sheldon."
+    },
+    {
+      "repository": "https://github.com/madsmtm/objc2",
+      "revision": "8852b424193ca41602281b3d7540d7c8ed51e49a",
+      "crates": {
+        "dispatch2 0.3.1": "Zlib OR Apache-2.0 OR MIT"
+      },
+      "files": {
+        "LICENSE.md": "objc2-LICENSE.md.txt",
+        "https://github.com/madsmtm/objc2/blob/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt": "objc2-LICENSE.txt",
+        "https://opensource.org/license/mit": "MIT-grant.txt"
+      },
+      "basis": "MIT option. Maintained by Mads Marquart and contributors. Earlier upstream MIT notice retained for Steven Sheldon."
+    },
+    {
+      "repository": "https://github.com/madsmtm/objc2",
+      "revision": "8d214f5477365ffcbcbb7de058c86ed9a518efb7",
+      "crates": {
+        "objc2-encode 4.1.0": "MIT"
+      },
+      "files": {
+        "LICENSE.md": "objc2-LICENSE.md.txt",
+        "https://github.com/madsmtm/objc2/blob/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt": "objc2-LICENSE.txt",
+        "https://opensource.org/license/mit": "MIT-grant.txt"
+      },
+      "basis": "MIT option. Maintained by Mads Marquart and contributors. Earlier upstream MIT notice retained for Steven Sheldon."
+    },
+    {
+      "repository": "https://github.com/madsmtm/objc2",
+      "revision": "b4167b582b2f75f9a1be75495c41b765344fd03c",
+      "crates": {
+        "block2 0.6.2": "MIT"
+      },
+      "files": {
+        "LICENSE.md": "objc2-LICENSE.md.txt",
+        "https://github.com/madsmtm/objc2/blob/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt": "objc2-LICENSE.txt",
+        "https://opensource.org/license/mit": "MIT-grant.txt"
+      },
+      "basis": "MIT option. Maintained by Mads Marquart and contributors. Earlier upstream MIT notice retained for Steven Sheldon."
+    },
+    {
+      "repository": "https://github.com/madsmtm/objc2",
+      "revision": "d7d2fa23ceaa5e6096c923b081040e5d81b3b9df",
+      "crates": {
+        "objc2 0.6.5": "MIT"
+      },
+      "files": {
+        "LICENSE.md": "objc2-LICENSE.md.txt",
+        "https://github.com/madsmtm/objc2/blob/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt": "objc2-LICENSE.txt",
+        "https://opensource.org/license/mit": "MIT-grant.txt"
+      },
+      "basis": "MIT option. Maintained by Mads Marquart and contributors. Earlier upstream MIT notice retained for Steven Sheldon."
+    },
+    {
+      "repository": "https://github.com/madsmtm/objc2",
+      "revision": "e282618be4c3a3b9542957e0c8540e9588472ce8",
+      "crates": {
+        "objc2-app-kit 0.2.2": "MIT",
+        "objc2-core-data 0.2.2": "MIT",
+        "objc2-core-image 0.2.2": "MIT",
+        "objc2-foundation 0.2.2": "MIT",
+        "objc2-metal 0.2.2": "MIT",
+        "objc2-quartz-core 0.2.2": "MIT"
+      },
+      "files": {
+        "LICENSE.txt": "objc2-LICENSE.txt"
+      }
+    },
+    {
+      "repository": "https://github.com/rustaudio/sample",
+      "revision": "97c3bb9b2363c0b46ac1633858bf1054fd02a980",
+      "crates": {
+        "dasp_sample 0.11.0": "MIT OR Apache-2.0"
+      },
+      "files": {
+        "LICENSE-APACHE": "sample-LICENSE-APACHE.txt",
+        "LICENSE-MIT": "sample-LICENSE-MIT.txt",
+        "https://www.apache.org/licenses/LICENSE-2.0.txt": "Apache-2.0.txt"
+      }
+    },
+    {
+      "repository": "https://github.com/sourcefrog/cargo-mutants",
+      "revision": "9685de346012afb9c379432eaf9c6960e22185df",
+      "crates": {
+        "mutants 0.0.3": "MIT"
+      },
+      "files": {
+        "LICENSE": "cargo-mutants-LICENSE.txt"
+      }
+    },
+    {
+      "repository": "https://github.com/teoxoy/encase",
+      "revision": "561121cd17298355de74c07a7206eb8329fd8347",
+      "crates": {
+        "encase_derive 0.12.1": "MIT-0",
+        "encase_derive_impl 0.12.1": "MIT-0"
+      },
+      "files": {
+        "LICENSE": "encase-LICENSE.txt"
+      }
+    },
+    {
+      "repository": "https://github.com/webgpu-tools/wesl-rs",
+      "revision": "3840691945a378d433c7d8653da9cf03e5ff8a81",
+      "crates": {
+        "wesl-core 0.1.0": "MIT OR Apache-2.0"
+      },
+      "files": {
+        "COPYRIGHT": "wesl-rs-COPYRIGHT.txt",
+        "LICENSE-APACHE": "wesl-rs-LICENSE-APACHE.txt",
+        "LICENSE-MIT": "wesl-rs-LICENSE-MIT.txt"
+      }
+    },
+    {
+      "repository": "https://github.com/webgpu-tools/wesl-rs",
+      "revision": "3ab716c0910e77f30c20415c9263cfaf6994f777",
+      "crates": {
+        "wesl 0.6.0": "MIT OR Apache-2.0",
+        "wesl-macros 0.6.0": "MIT OR Apache-2.0",
+        "wgsl-parse 0.6.0": "MIT OR Apache-2.0",
+        "wgsl-types 0.6.0": "MIT OR Apache-2.0"
+      },
+      "files": {
+        "COPYRIGHT": "wesl-rs-COPYRIGHT.txt",
+        "LICENSE-APACHE": "wesl-rs-LICENSE-APACHE.txt",
+        "LICENSE-MIT": "wesl-rs-LICENSE-MIT.txt"
+      }
+    },
+    {
+      "repository": "https://gitlab.com/gilrs-project/gilrs",
+      "revision": "07e286e24b046cf39e5c367daa2770b805a64692",
+      "crates": {
+        "gilrs 0.11.2": "Apache-2.0/MIT",
+        "gilrs-core 0.6.8": "Apache-2.0/MIT"
+      },
+      "files": {
+        "LICENSE-APACHE": "gilrs-LICENSE-APACHE.txt",
+        "LICENSE-MIT": "gilrs-LICENSE-MIT.txt"
+      }
+    }
+  ]
+}

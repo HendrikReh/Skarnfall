@@ -1,5 +1,7 @@
 # Agent Instructions
 
+Read [Contributing](CONTRIBUTING.md) and the [engineering guide](docs/README.md) for shared project rules. Keep the local Beads database private and the curated public snapshot separate.
+
 This project uses **bd** (beads) for issue tracking. Run `bd prime` for full workflow context.
 
 > **Architecture in one line:** Issues live in a local Dolt database

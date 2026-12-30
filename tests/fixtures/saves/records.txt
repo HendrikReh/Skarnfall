@@ -1,0 +1,10 @@
+music=4
+effects=5
+voice=2
+difficulty=2
+marks0=2,0,1
+endless0=13,0,21
+marks1=0,0,0
+endless1=0,0,0
+marks2=0,0,0
+endless2=0,0,0

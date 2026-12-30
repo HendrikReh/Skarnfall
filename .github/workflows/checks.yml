@@ -1,0 +1,86 @@
+name: Check Skarnfall
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  advisories:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: cargo install cargo-audit --version 0.22.1 --locked
+      - run: cargo audit --file Cargo.lock
+
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test and verify the local engineering reference
+        run: |
+          python3 -m venv target/reference-env
+          target/reference-env/bin/python -m pip install --require-hashes --only-binary=:all: -r tools/reference/requirements.txt
+          target/reference-env/bin/python tools/test_reference.py
+          target/reference-env/bin/python tools/build_reference.py
+          target/reference-env/bin/python tools/build_reference.py --check
+
+  coverage:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install coverage tools for the active Rust compiler
+        run: rustup component add llvm-tools-preview
+      - name: Report Skarnfall line coverage
+        run: |
+          python3 tools/line_coverage.py
+          cat target/coverage-report/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check documentation and new Rust modules
+        run: |
+          python3 tools/check_docs.py
+          python3 tools/test_replay.py
+          python3 tools/test_mac_frames.py
+          python3 tools/check_assets.py
+          python3 tools/test_release.py
+          python3 tools/test_line_coverage.py
+          rustfmt --edition 2024 --check src/audio/headroom.rs src/ui/accessibility.rs src/ui/settings.rs src/bugs/encounters.rs src/combat/encounters.rs src/properties.rs src/game/regression.rs src/game/regression/transitions.rs src/game/harness.rs src/game/snapshot.rs src/combat/aiming.rs src/combat/snapshot.rs src/save/storage.rs src/garrison.rs src/dev/settings.rs src/dev/replay.rs
+      - name: Lint locked release targets
+        run: cargo clippy --locked --release --all-targets -- -D warnings
+      - name: Lint player-only targets
+        run: cargo clippy --locked --release --no-default-features --all-targets -- -D warnings
+      - name: Run regression, content and migration tests
+        run: cargo test --locked --release
+      - name: Check reviewed source archive
+        run: python3 tools/release.py source
+      - name: Rehearse Apple silicon packaging on manual runs
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          cargo test --locked --release --no-default-features
+          ./tools/package.sh
+          python3 tools/release.py notices
+          python3 tools/release.py archive

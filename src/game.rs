@@ -1,9 +1,14 @@
 //! Run state, player actions, wave flow and level loading.
 
+#[cfg(any(test, feature = "developer"))]
+pub(crate) mod snapshot;
+#[cfg(any(test, feature = "developer"))]
+pub(crate) mod harness;
+
 use std::collections::HashMap;
 
 use bevy::{prelude::*, window::PrimaryWindow};
-use rand::Rng;
+use rand::{Rng, SeedableRng, rngs::StdRng};
 
 use crate::{
     audio::{Sfx, Sound},
@@ -34,13 +39,29 @@ impl Models {
     }
 }
 
-pub fn load_models(mut commands: Commands, server: Res<AssetServer>) {
+fn model_names() -> impl Iterator<Item = &'static str> {
     let props = [
         "beacon", "burrow", "prop_rock_a", "prop_rock_b", "prop_arch", "prop_columns", "prop_crystal", "prop_fan", "prop_bulb",
         "prop_ribs", "prop_spire", "prop_shroom", "prop_windpump", "prop_fence", "prop_crates", "prop_mast", "prop_lander", "militia", "missile", "shell",
     ];
-    let all = props.into_iter().chain(TOWERS.iter().map(|t| t.model)).chain(BUGS.iter().map(|b| b.model));
-    commands.insert_resource(Models(all.map(|n| (n, server.load(GltfAssetLabel::Scene(0).from_asset(format!("models/{n}.glb"))))).collect()));
+    props.into_iter().chain(TOWERS.iter().map(|t| t.model)).chain(BUGS.iter().map(|b| b.model))
+}
+
+#[test]
+fn required_models_and_icons_exist() {
+    let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    for name in model_names() {
+        assert!(assets.join(format!("models/{name}.glb")).is_file(), "missing model {name}");
+    }
+    let names = ["ore", "beacon", "icon_overclock", "icon_strike"].into_iter()
+        .chain(TOWERS.iter().map(|t| t.model)).chain(BUGS.iter().map(|b| b.model));
+    for name in names {
+        assert!(assets.join(format!("icons/{name}.png")).is_file(), "missing icon {name}");
+    }
+}
+
+pub fn load_models(mut commands: Commands, server: Res<AssetServer>) {
+    commands.insert_resource(Models(model_names().map(|n| (n, server.load(GltfAssetLabel::Scene(0).from_asset(format!("models/{n}.glb"))))).collect()));
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -71,7 +92,11 @@ pub struct Run {
     pub waves: Vec<Wave>,
     pub phase: Phase,
     pub queue: Vec<Spawning>,
+    spawn_rng: StdRng,
+    pub next_spawn: u64,
     pub endless: bool,
+    /// Better than ever before: the marks of this win, or the waves since "Keep going".
+    pub record: bool,
     pub kills: u32,
     pub earned: u32,
     pub time: f32,
@@ -101,7 +126,10 @@ impl Run {
             waves: MAPS[map].waves(),
             phase: Phase::Prep(demo.then_some(3.0)),
             queue: vec![],
+            spawn_rng: StdRng::seed_from_u64(MAPS[map].seed),
+            next_spawn: 0,
             endless: false,
+            record: false,
             kills: 0,
             earned: 0,
             time: 0.0,
@@ -166,6 +194,27 @@ impl Run {
         (!new.is_empty()).then(|| new.join("_"))
     }
 
+    /// The wave is dead and the Beacon stands. Pays the bonus and keeps the result right away, so that
+    /// leaving in the middle of endless waves costs nothing.
+    fn clear(&mut self, save: &mut Save) {
+        let bonus = wave_bonus(self.wave - 1);
+        self.ore += bonus;
+        self.earned += bonus;
+        let better = if self.endless {
+            self.phase = Phase::Prep(Some(PREP));
+            save.keep_endless(self.map, self.difficulty, self.wave)
+        } else if self.wave == self.authored() {
+            self.phase = Phase::Won;
+            save.keep_marks(self.map, self.difficulty, self.stars())
+        } else {
+            self.phase = Phase::Prep(Some(PREP));
+            false
+        };
+        if better {
+            self.record = true;
+        }
+    }
+
     fn launch(&mut self, sfx: &mut MessageWriter<Sfx>, say: &mut MessageWriter<Say>) {
         let wave = self.next_wave().clone();
         self.queue = wave.into_iter().map(|g| Spawning { left: g.count, timer: g.delay, group: g }).collect();
@@ -206,6 +255,7 @@ pub enum Action {
     Music(i8),
     Effects(i8),
     Voice(i8),
+    ReduceMotion(bool),
 }
 
 /// Actions that need no assets or entities beyond the run itself.
@@ -228,8 +278,9 @@ pub fn run_actions(
             continue;
         }
         let live = !run.demo && !run.over();
+        let playing = live && !run.paused;
         match *a {
-            Action::Play(map) => {
+            Action::Play(map) if save.unlocked(map) => {
                 load.write(LoadLevel { map, demo: false });
             }
             Action::Retry => {
@@ -247,32 +298,27 @@ pub fn run_actions(
             }
             Action::SetDifficulty(d) => {
                 save.difficulty = d;
-                save.write();
-                ui.write(RebuildUi);
             }
             Action::Music(d) => {
                 save.music = (save.music + d).clamp(0, 10);
-                save.write();
-                ui.write(RebuildUi);
             }
             Action::Effects(d) => {
                 save.effects = (save.effects + d).clamp(0, 10);
-                save.write();
-                ui.write(RebuildUi);
             }
             Action::Voice(d) => {
                 save.voice = (save.voice + d).clamp(0, 10);
-                save.write();
-                ui.write(RebuildUi);
+            }
+            Action::ReduceMotion(on) if run.demo || run.paused => {
+                save.reduce_motion = on;
             }
             Action::Pause if live => {
                 run.paused = !run.paused;
                 ui.write(RebuildUi);
             }
-            Action::Speed if live => {
+            Action::Speed if playing => {
                 run.speed = if run.speed >= 3.0 { 1.0 } else { run.speed + 1.0 };
             }
-            Action::CallWave if live && !run.paused => {
+            Action::CallWave if playing => {
                 if let Phase::Prep(t) = run.phase {
                     // Calling early pays for the seconds you skipped.
                     let bonus = t.map_or(0, |t| (t * 1.5) as u32);
@@ -281,19 +327,20 @@ pub fn run_actions(
                     run.launch(&mut sfx, &mut say);
                 }
             }
-            Action::Strike(p) if live && run.strike_cd <= 0.0 => {
+            Action::Strike(p) if playing && p.is_finite() && run.strike_cd <= 0.0 => {
                 run.strike_cd = STRIKE_COOLDOWN;
                 *selection = Selection::None;
                 commands.spawn((Level, Strike::new(), Transform::from_translation(p)));
                 sfx.write(Sfx::at(Sound::StrikeCharge, p));
             }
-            Action::Overclock if live && run.overclock_cd <= 0.0 => {
+            Action::Overclock if playing && run.overclock_cd <= 0.0 => {
                 run.overclock_cd = OVERCLOCK_COOLDOWN;
                 run.overclock = OVERCLOCK_TIME;
                 sfx.write(Sfx::ui(Sound::Overclock));
             }
             Action::Endless if run.phase == Phase::Won => {
                 run.endless = true;
+                run.record = false;
                 run.phase = Phase::Prep(Some(PREP));
                 say.write(Say::soon(Run::ENDLESS));
                 ui.write(RebuildUi);
@@ -325,7 +372,7 @@ pub fn load_level(
     mut selection: ResMut<Selection>,
     mut rig: ResMut<CameraRig>,
 ) {
-    let Some(l) = loads.read().last().copied() else { return };
+    let Some(l) = loads.read().filter(|l| l.map < MAPS.len()).last().copied() else { return };
     for e in &old {
         commands.entity(e).despawn();
     }
@@ -345,12 +392,12 @@ pub fn load_level(
 }
 
 /// Pausing and game speed act on virtual time, so everything simulated follows.
-pub fn apply_speed(run: Res<Run>, mut time: ResMut<Time<Virtual>>) {
+pub fn apply_speed(run: Res<Run>, save: Res<Save>, mut time: ResMut<Time<Virtual>>) {
     let want = if run.demo || run.over() { 1.0 } else { run.speed };
     if time.relative_speed() != want {
         time.set_relative_speed(want);
     }
-    let stop = run.paused || matches!(run.phase, Phase::Lost);
+    let stop = run.paused || matches!(run.phase, Phase::Lost) || (run.demo && save.reduce_motion);
     if stop != time.is_paused() {
         if stop { time.pause() } else { time.unpause() }
     }
@@ -389,41 +436,35 @@ pub fn wave_flow(
         }
         Phase::Prep(Some(t)) => run.phase = Phase::Prep(Some(t - dt)),
         Phase::Fighting => {
-            let wave = run.wave - 1;
-            let hp = run.hp_mult(wave);
-            let mut rng = rand::rng();
-            for s in &mut run.queue {
-                s.timer -= dt;
-                while s.left > 0 && s.timer <= 0.0 {
-                    s.left -= 1;
-                    s.timer += s.group.gap.max(0.02);
-                    let off = rng.random_range(-0.62..0.62);
-                    spawn_bug(&mut commands, &models, &field, s.group.kind, s.group.lane, 0.0, off, hp);
-                }
-            }
-            run.queue.retain(|s| s.left > 0);
+            // Commands queued below become visible only after this system returns.
+            // A wave can end only if it entered the tick with no more spawns.
             if run.queue.is_empty() && bugs.is_empty() {
                 if run.demo {
                     run.phase = Phase::Prep(Some(2.0));
                     return;
                 }
-                let bonus = wave_bonus(wave);
-                run.ore += bonus;
-                run.earned += bonus;
-                if run.wave == run.authored() && !run.endless {
-                    run.phase = Phase::Won;
-                    let (m, s) = (run.map, run.stars());
-                    if s > save.stars[m] {
-                        save.stars[m] = s;
-                    }
-                    save.write();
+                run.clear(&mut save);
+                if run.phase == Phase::Won {
                     sfx.write(Sfx::ui(Sound::Victory));
                     ui.write(RebuildUi);
                 } else {
-                    run.phase = Phase::Prep(Some(PREP));
                     sfx.write(Sfx::ui(Sound::WaveClear));
                 }
+                return;
             }
+            let wave = run.wave - 1;
+            let hp = run.hp_mult(wave);
+            let run = &mut *run;
+            for s in &mut run.queue {
+                s.timer -= dt;
+                while s.left > 0 && s.timer <= 0.0 {
+                    s.left -= 1;
+                    s.timer += s.group.gap.max(0.02);
+                    let off = run.spawn_rng.random_range(-0.62..0.62);
+                    spawn_bug(&mut commands, &models, &field, &mut run.next_spawn, Bug::new(s.group.kind, s.group.lane, 0.0, off, hp));
+                }
+            }
+            run.queue.retain(|s| s.left > 0);
         }
         _ => {}
     }
@@ -484,3 +525,44 @@ pub fn scale_ui(window: Single<&Window, With<PrimaryWindow>>, mut scale: ResMut<
         scale.0 = s;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hold(run: &mut Run, save: &mut Save) {
+        run.next_wave();
+        run.wave += 1;
+        run.clear(save);
+    }
+
+    #[test]
+    fn a_win_and_every_endless_wave_are_kept_right_away() {
+        let mut save = Save { read_only: true, ..default() };
+        let mut run = Run::new(1, Difficulty::Veteran, false);
+        run.beacon = 12;
+        while run.phase != Phase::Won {
+            assert_eq!((save.stars, run.record), ([[0; 3]; 3], false), "nothing is kept before the last wave");
+            hold(&mut run, &mut save);
+        }
+        assert_eq!((run.wave, run.record), (14, true));
+        assert_eq!((save.stars, save.endless), ([[0; 3], [0, 0, 2], [0; 3]], [[0; 3]; 3]), "on this map and difficulty only");
+
+        // What "Keep going" does.
+        (run.endless, run.record, run.phase) = (true, false, Phase::Prep(None));
+        hold(&mut run, &mut save);
+        hold(&mut run, &mut save);
+        assert_eq!((save.endless, run.record), ([[0; 3], [0, 0, 16], [0; 3]], true));
+
+        // The next time, it is a record only once it goes further.
+        let mut run = Run { wave: 14, endless: true, ..Run::new(1, Difficulty::Veteran, false) };
+        hold(&mut run, &mut save);
+        hold(&mut run, &mut save);
+        assert_eq!((save.endless[1][2], run.record), (16, false));
+        hold(&mut run, &mut save);
+        assert_eq!((save.endless[1][2], run.record), (17, true));
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod regression;

@@ -1,5 +1,7 @@
 # Project Instructions for AI Agents
 
+Read [Contributing](CONTRIBUTING.md) and the [engineering guide](docs/README.md) for shared project rules. Keep the local Beads database private and the curated public snapshot separate.
+
 This file provides instructions and context for AI coding agents working on this project.
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:cdcea925 -->

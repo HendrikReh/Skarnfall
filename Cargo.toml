@@ -8,10 +8,30 @@ repository = "https://github.com/HendrikReh/Skarnfall"
 license = "PolyForm-Noncommercial-1.0.0"
 publish = false
 
+[features]
+# Source builds include the local balance and recording tools.
+default = ["developer"]
+developer = []
+
 [dependencies]
 bevy = { version = "0.20.1", features = ["system_clipboard", "system_font_discovery"] }
 rand = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 accesskit = "0.24" # same version as Bevy, for VoiceOver support
+
+[dev-dependencies]
+# Use Bevy’s existing mixer for device-free playback tests.
+rodio = { version = "0.22", default-features = false }
+proptest = { version = "1.12", default-features = false, features = ["std", "handle-panics"] }
+
+[profile.coverage]
+inherits = "release"
+opt-level = 0
+lto = false
+debug = 0
+strip = "none"
+codegen-units = 128
 
 [profile.dev]
 opt-level = 1

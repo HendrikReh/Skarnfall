@@ -1,5 +1,8 @@
 //! The Skarn: spawning, walking, healing, dying.
 
+#[cfg(test)]
+mod encounters;
+
 use bevy::{light::NotShadowCaster, prelude::*};
 use rand::Rng;
 
@@ -18,6 +21,8 @@ use crate::{
 
 #[derive(Component)]
 pub struct Bug {
+    /// Run-local spawn order, independent of cosmetic entity allocations.
+    pub order: u64,
     pub kind: BugKind,
     pub hp: f32,
     pub max_hp: f32,
@@ -29,11 +34,11 @@ pub struct Bug {
     /// The same for barricades, which one it is, and how high it has climbed on it.
     pub snag: (f32, f32),
     pub caught: Option<Entity>,
-    climb: f32,
+    pub(crate) climb: f32,
     /// Heal or spawn cooldown, by kind.
-    special: f32,
+    pub(crate) special: f32,
     gait: f32,
-    age: f32,
+    pub(crate) age: f32,
     pub vel: Vec3,
     pub remaining: f32,
     /// All of it is below ground, where nothing but a mine can hurt it.
@@ -46,6 +51,7 @@ impl Bug {
         let hp = d.hp * hp_mult;
         Self {
             kind,
+            order: 0,
             hp,
             max_hp: hp,
             lane,
@@ -102,14 +108,16 @@ pub fn aim_point(b: &Bug, t: &Transform) -> Vec3 {
     t.translation + Vec3::Y * b.def().height * if b.def().flying { 0.0 } else { 0.5 }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn spawn_bug(commands: &mut Commands, models: &Models, field: &Field, kind: BugKind, lane: usize, dist: f32, offset: f32, hp_mult: f32) {
+pub fn spawn_bug(commands: &mut Commands, models: &Models, field: &Field, next: &mut u64, mut bug: Bug) {
+    bug.order = *next;
+    *next += 1;
+    let (kind, lane, dist) = (bug.kind, bug.lane, bug.dist);
     let d = kind.def();
     let path = if d.flying { &field.air[lane] } else { &field.lanes[lane] };
     let (p, dir) = path.sample(dist);
     let mut e = commands.spawn((
         Level,
-        Bug::new(kind, lane, dist, offset, hp_mult),
+        bug,
         models.scene(d.model),
         Transform::from_translation(p).looking_to(dir, Vec3::Y).with_scale(Vec3::splat(d.scale)),
     ));
@@ -292,7 +300,8 @@ pub fn move_bugs(
 }
 
 /// Choristers heal their neighbours; the Cathedral keeps giving birth.
-pub fn bug_specials(time: Res<Time>, mut commands: Commands, field: Res<Field>, models: Res<Models>, run: Res<Run>, mut bugs: Query<(&mut Bug, &Transform)>, mut sfx: MessageWriter<Sfx>, mut fx: Fx) {
+#[allow(clippy::too_many_arguments, reason = "Bevy injects system parameters and query filters from this signature")]
+pub fn bug_specials(time: Res<Time>, mut commands: Commands, field: Res<Field>, models: Res<Models>, mut run: ResMut<Run>, mut bugs: Query<(&mut Bug, &Transform)>, mut sfx: MessageWriter<Sfx>, mut fx: Fx) {
     let dt = time.delta_secs();
     let mut songs = vec![];
     for (mut b, t) in &mut bugs {
@@ -310,7 +319,7 @@ pub fn bug_specials(time: Res<Time>, mut commands: Commands, field: Res<Field>, 
                 let hp = run.hp_mult(run.wave.saturating_sub(1)) * 0.8;
                 for k in 0..4 {
                     let kind = if k == 0 { BugKind::Drudge } else { BugKind::Nib };
-                    spawn_bug(&mut commands, &models, &field, kind, b.lane, b.dist + 0.8 + k as f32 * 0.3, (k as f32 - 1.5) * 0.4, hp);
+                    spawn_bug(&mut commands, &models, &field, &mut run.next_spawn, Bug::new(kind, b.lane, b.dist + 0.8 + k as f32 * 0.3, (k as f32 - 1.5) * 0.4, hp));
                 }
                 sfx.write(Sfx::at(Sound::Roar, t.translation));
                 fx.shock(t.translation, 3.4, Glow::Rose);
@@ -336,6 +345,7 @@ pub struct Dying {
     fall: f32,
 }
 
+#[allow(clippy::too_many_arguments, reason = "Bevy injects system parameters and query filters from this signature")]
 pub fn reap(mut commands: Commands, field: Res<Field>, models: Res<Models>, mut run: ResMut<Run>, bugs: Query<(Entity, &Bug, &Transform)>, mut rig: ResMut<CameraRig>, mut sfx: MessageWriter<Sfx>, mut fx: Fx) {
     let mut rng = rand::rng();
     for (e, b, t) in &bugs {
@@ -360,7 +370,7 @@ pub fn reap(mut commands: Commands, field: Res<Field>, models: Res<Models>, mut 
         if b.kind == BugKind::Brooder {
             let hp = b.max_hp / d.hp;
             for k in 0..5 {
-                spawn_bug(&mut commands, &models, &field, BugKind::Nib, b.lane, b.dist - 0.5 + k as f32 * 0.28, (k as f32 - 2.0) * 0.32, hp);
+                spawn_bug(&mut commands, &models, &field, &mut run.next_spawn, Bug::new(BugKind::Nib, b.lane, b.dist - 0.5 + k as f32 * 0.28, (k as f32 - 2.0) * 0.32, hp));
             }
         }
         if b.kind == BugKind::Cathedral {

@@ -40,13 +40,20 @@
     <h2>Can I turn the announcer off?</h2>
     <p>Yes. Set <strong>Voice</strong> to zero in the menu or on the pause screen. The words still appear at the top of the screen.</p>
     <h2>Where is my progress?</h2>
-    <p>Marks, difficulty and volume are in <code>~/Library/Application Support/Skarnfall/progress.txt</code>. Delete this file to start over. The game saves nothing else and sends nothing.</p>
+    <p>Open <code>~/Library/Application Support/Skarnfall/</code> in Finder with Go to Folder. Marks and endless records are in <code>profile.json</code>. Volume, difficulty and Reduce motion are in <code>settings.json</code>. The game imports the old <code>progress.txt</code> and keeps the original. Your files stay on your Mac.</p>
+    <h2>What if my progress will not save?</h2>
+    <p>Check that you have space on your Mac and only one copy of Skarnfall running. The game retries failed writes. If it reports a protected file, quit the game, copy the whole folder somewhere safe and check whether you need a newer version.</p>
+    <p>The <code>backups</code> folder keeps the previous good files. If the game restores a backup, check your most recent marks. To start over, quit the game and move the whole Skarnfall folder aside. Removing just one file can bring back an earlier copy.</p>
+    <h2>Why are all my marks under Conscript?</h2>
+    <p>Version 0.3 and earlier did not save on which difficulty you earned them, so they count for the easiest one. The maps you unlocked stay unlocked.</p>
     <h2>How do I remove the game?</h2>
     <p>Move Skarnfall from your applications to the Trash, and delete the folder <code>~/Library/Application Support/Skarnfall</code>.</p>
     <h2>May I change or share the game?</h2>
     <p>Yes, as long as it is not commercial. You may play it, change it and pass it on, also with your changes, if you include the licence and nobody makes money with it. The details are in the <a href="https://github.com/HendrikReh/Skarnfall/blob/main/LICENSE.md">licence</a>.</p>
     <h2>Accessibility</h2>
-    <p>All buttons have names that macOS assistive tools can read and press. Placing a tower and aiming Skyfire still need a mouse or trackpad. The pause key works at any time. Everything the announcer says also appears as text.</p>
+    <p>Press <strong>Space</strong> to pause or resume a battle. Press <strong>Escape</strong> to cancel a selection or close About. Buttons have accessible names and support assistive presses. Full play with VoiceOver has yet to be verified.</p>
+    <p>Use a mouse or trackpad to place or select a tower, aim Skyfire, turn the camera or zoom. You can pan with the arrow keys. Everything the announcer says also appears as text.</p>
+    <p>For a still menu, turn on <strong>Reduce motion</strong> in the main menu or on the pause screen. It also removes camera shake, camera easing and the Beacon sweep. Your choice is saved on this Mac.</p>
     <h2>Contact</h2>
     <p>Something does not work, or you have an idea? Write to <a href="https://github.com/HendrikReh/Skarnfall/issues">github.com/HendrikReh/Skarnfall/issues</a>. Please add what you did just before it happened. Then open <strong>About</strong> in the main menu, press <strong>Copy for a Bug Report</strong> and paste the result below: the version of the game, your macOS version and your graphics chip, and nothing else.</p>
   </main>

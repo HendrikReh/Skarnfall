@@ -25,6 +25,7 @@ pub fn world_to_cell(p: Vec3) -> Option<IVec2> {
 // ---------------------------------------------------------------- towers
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[cfg_attr(feature = "developer", derive(serde::Serialize, serde::Deserialize), serde(rename_all = "snake_case"))]
 pub enum TowerKind {
     Muster,
     Autocannon,
@@ -503,6 +504,8 @@ pub struct Land {
 }
 
 pub struct MapDef {
+    /// Permanent save identifier, independent of title or position.
+    pub id: &'static str,
     pub name: &'static str,
     pub place: &'static str,
     pub brief: &'static str,
@@ -531,6 +534,7 @@ impl MapDef {
 
 pub const MAPS: [MapDef; 3] = [
     MapDef {
+        id: "ochre_flats",
         name: "Ochre Flats",
         place: "Outer Farmstead 9",
         brief: "One road in. The survey calls the land flat, the crops are dead and the lighthouse is, for reasons of budget, inland.",
@@ -580,6 +584,7 @@ pub const MAPS: [MapDef; 3] = [
         ],
     },
     MapDef {
+        id: "pale_shelf",
         name: "Pale Shelf",
         place: "Glacial Relay 4",
         brief: "Two roads meet under the ice. The relay crew asked for a second garrison and received a second flag.",
@@ -634,6 +639,7 @@ pub const MAPS: [MapDef; 3] = [
         ],
     },
     MapDef {
+        id: "undercroft",
         name: "The Undercroft",
         place: "Hive Threshold",
         brief: "We found where they come from. Naturally, we built a lighthouse on it.",
@@ -699,6 +705,14 @@ pub enum Difficulty {
 }
 
 impl Difficulty {
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Conscript => "conscript",
+            Self::Regular => "regular",
+            Self::Veteran => "veteran",
+        }
+    }
+
     pub const ALL: [Self; 3] = [Self::Conscript, Self::Regular, Self::Veteran];
     pub fn name(self) -> &'static str {
         match self {

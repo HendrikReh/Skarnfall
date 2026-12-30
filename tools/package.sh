@@ -5,16 +5,23 @@ cd "$(dirname "$0")/.."
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 # The same texts as in the game's About dialog.
 about() { sed -n "s/^pub const $1: &str = \"\(.*\)\";/\1/p" src/about.rs }
-cargo build --release
+python3 tools/check_assets.py
+# Encoded flags preserve spaces in Mac volume and checkout names.
+sep=$'\x1f'
+flags=${CARGO_ENCODED_RUSTFLAGS:-${RUSTFLAGS// /$sep}}
+export CARGO_ENCODED_RUSTFLAGS="${flags:+$flags$sep}--remap-path-prefix=$HOME=home"$sep\
+"--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=cargo"$sep\
+"--remap-path-prefix=$PWD=skarnfall"
+cargo build --release --locked --no-default-features
 app=dist/Skarnfall.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp target/release/skarnfall "$app/Contents/MacOS/Skarnfall"
-cp -R assets "$app/Contents/Resources/assets"
-cp LICENSE.md "$app/Contents/Resources/"
-find "$app" -name .DS_Store -delete
+cp -f "${CARGO_TARGET_DIR:-target}/release/skarnfall" "$app/Contents/MacOS/Skarnfall"
+python3 tools/release.py prepare
 
-set=$(mktemp -d)/Skarnfall.iconset
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+set=$scratch/Skarnfall.iconset
 mkdir -p "$set"
 for s in 16 32 128 256 512; do
   sips -z $s $s tools/icon.png --out "$set/icon_${s}x${s}.png" >/dev/null
@@ -48,9 +55,11 @@ cat > "$app/Contents/Resources/Credits.html" <<P
 <div style="font: 11px -apple-system; text-align: center">
 <p>$(about TAGLINE)</p>
 <p>$(about LICENCE)</p>
+<p>Library notices in Contents/Resources/THIRD-PARTY.txt</p>
 <p>$(about ENGINE)<br>$(about THANKS)</p>
 <p><a href="https://hendrikreh.github.io/Skarnfall/">hendrikreh.github.io/Skarnfall</a></p>
 </div>
 P
 codesign --force --deep --sign - "$app"
+python3 tools/release.py verify
 echo "Built $app ($(du -sh "$app" | cut -f1 | tr -d ' '))"

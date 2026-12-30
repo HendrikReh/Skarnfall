@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "simulation": 1,
+  "map": "undercroft",
+  "seed": 47,
+  "difficulty": "regular",
+  "ticks": 540,
+  "batches": [
+    {
+      "tick": 0,
+      "actions": [
+        {"place": ["skyhook", [0, 6]]},
+        {"place": ["mortar", [0, 8]]},
+        {"place": ["minefield", [1, 7]]},
+        {"place": ["barricade", [3, 14]]},
+        "call_wave"
+      ]
+    },
+    {"tick": 0, "actions": [{"cycle_target": [0, 6]}]},
+    {"tick": 120, "actions": ["overclock"]},
+    {"tick": 360, "actions": [{"strike": [-19.0, 0.0, 11.0]}]}
+  ]
+}

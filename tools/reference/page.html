@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>$title · Skarnfall Engineering</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="reference.css">
+  <script defer src="sections.js"></script>
+  <script defer src="search.js"></script>
+</head>
+<body>
+  <a class="skip" href="#article">Skip to content</a>
+  <header>
+    <div class="bar">
+      <a class="brand" href="index.html"><img src="logo.svg" width="38" height="38" alt="">Skarnfall <span>Engineering</span></a>
+      <button id="browse" hidden aria-controls="chapters" aria-expanded="false">Menu</button>
+      <div id="search" role="search" hidden>
+        <input type="search" id="query" aria-label="Search the engineering guide" placeholder="Search the guide" aria-controls="results" autocomplete="off" maxlength="120">
+        <kbd>/</kbd>
+        <div id="matches" hidden>
+          <div id="status" role="status"></div>
+          <div id="results"></div>
+        </div>
+      </div>
+      <a class="player" href="https://hendrikreh.github.io/Skarnfall/guide.html">Player’s guide ↗</a>
+    </div>
+  </header>
+  <div class="layout">
+    <nav id="chapters" aria-label="Engineering guide">$menu</nav>
+    <main id="article" tabindex="-1">
+      <div class="category">$group</div>
+      $article
+      <footer><a href="$source">View Markdown on GitHub ↗</a><a href="#article">Back to top ↑</a></footer>
+    </main>
+    <aside>$toc</aside>
+  </div>
+</body>
+</html>

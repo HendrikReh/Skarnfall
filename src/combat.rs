@@ -1,9 +1,16 @@
 //! Towers, projectiles, damage and the orbital strike.
 
+#[cfg(test)]
+mod encounters;
+
+mod aiming;
+#[cfg(any(test, feature = "developer"))]
+mod snapshot;
+
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use bevy::prelude::*;
-use rand::Rng;
+use rand::{Rng, SeedableRng, rngs::SmallRng};
 
 use crate::{
     audio::{Sfx, Sound},
@@ -53,8 +60,11 @@ pub struct Tower {
     pub spent: u32,
     pub kills: u32,
     pub dealt: f32,
+    orientation: aiming::Orientation,
     cd: f32,
     barrel: usize,
+    // Each battery has its own sequence, so unrelated towers can fire in any order.
+    missiles: Option<SmallRng>,
     recoil: f32,
     target: Option<Entity>,
     pub born: f32,
@@ -68,7 +78,7 @@ pub struct Tower {
 
 impl Tower {
     pub fn new(kind: TowerKind, cell: IVec2) -> Self {
-        Self { kind, cell, level: 0, aim: default(), spent: kind.def().cost[0], kills: 0, dealt: 0.0, cd: 0.3, barrel: 0, recoil: 0.0, target: None, born: 0.0, armed: 0xff, relay: 0.0, held: 0, busy: 0.0 }
+        Self { kind, cell, level: 0, aim: default(), spent: kind.def().cost[0], kills: 0, dealt: 0.0, orientation: default(), cd: 0.3, barrel: 0, missiles: None, recoil: 0.0, target: None, born: 0.0, armed: 0xff, relay: 0.0, held: 0, busy: 0.0 }
     }
     pub fn def(&self) -> &'static TowerDef {
         self.kind.def()
@@ -115,6 +125,7 @@ pub fn apply_hits(mut hits: MessageReader<Hit>, mut bugs: Query<&mut Bug>, mut t
 }
 
 struct Mark {
+    order: u64,
     e: Entity,
     p: Vec3,
     vel: Vec3,
@@ -132,7 +143,7 @@ pub fn towers_fire(
     models: Res<Models>,
     field: Res<Field>,
     bugs: Query<(Entity, &Bug, &Transform), Without<Tower>>,
-    mut towers: Query<(Entity, &mut Tower, &Rig, &mut Transform)>,
+    mut towers: Query<(Entity, &mut Tower, Option<&Rig>, &mut Transform)>,
     mut joints: Query<&mut Transform, (Without<Tower>, Without<Bug>)>,
     globals: Query<&GlobalTransform>,
     mut hits: MessageWriter<Hit>,
@@ -148,10 +159,13 @@ pub fn towers_fire(
     let marks: Vec<Mark> = bugs
         .iter()
         .filter(|(_, b, _)| b.hp > 0.0 && !b.under)
-        .map(|(e, b, t)| Mark { e, p: aim_point(b, t), vel: b.vel, remaining: b.remaining, hp: b.hp, flying: b.def().flying, radius: b.def().radius })
+        .map(|(e, b, t)| Mark { order: b.order, e, p: aim_point(b, t), vel: b.vel, remaining: b.remaining, hp: b.hp, flying: b.def().flying, radius: b.def().radius })
         .collect();
 
-    for (te, mut tw, rig, mut root) in &mut towers {
+    let empty = Rig::default();
+    // Model attachment can move entities between archetypes. Resolve hits in cell order.
+    for (te, mut tw, rig, mut root) in towers.iter_mut().sort_unstable_by_key::<&Tower, _>(|t| t.cell.to_array()) {
+        let rig = rig.unwrap_or(&empty);
         let (d, lv) = (tw.def(), tw.level);
         let pos = root.translation;
 
@@ -182,9 +196,11 @@ pub fn towers_fire(
                 continue;
             }
             let walkers = || bugs.iter().filter(|(_, b, _)| b.hp > 0.0 && !b.def().flying);
-            let Some((_, b, t)) = walkers().find(|(_, b, t)| b.reach(&field, t.translation, pos) < range + b.def().radius * 0.5) else { continue };
+            let Some((_, b, t)) = walkers()
+                .filter(|(_, b, t)| b.reach(&field, t.translation, pos) < range + b.def().radius * 0.5)
+                .min_by_key(|(_, b, _)| b.order) else { continue };
             // The live mine closest to whoever stepped in.
-            let place = |i: usize| rig.mines.get(i).and_then(|e| joints.get(*e).ok()).map_or(pos, |j| pos + j.translation);
+            let place = |i: usize| pos + aiming::MINE_OFFSETS[i];
             let Some((i, p)) = live.iter().map(|&i| (i, place(i))).min_by(|x, y| b.reach(&field, t.translation, x.1).total_cmp(&b.reach(&field, t.translation, y.1))) else { continue };
             tw.armed &= !(1 << i);
             tw.cd = MINE_GAP;
@@ -213,7 +229,7 @@ pub fn towers_fire(
         };
         // Skyhooks look at the sky first.
         let score = |m: &Mark| score(m) + if d.kind == TowerKind::Skyhook && m.flying { 1e6 } else { 0.0 };
-        let target = marks.iter().filter(|m| ok(m)).max_by(|a, b| score(a).total_cmp(&score(b)));
+        let target = marks.iter().filter(|m| ok(m)).max_by(|a, b| score(a).total_cmp(&score(b)).then_with(|| b.order.cmp(&a.order)));
         tw.target = target.map(|m| m.e);
 
         tw.cd -= dt * rush;
@@ -224,38 +240,14 @@ pub fn towers_fire(
             j.rotate_y(dt * if target.is_some() { 5.0 } else { 0.9 });
         }
 
-        // Aim.
-        let mut on_target = target.is_some();
-        for (i, y) in rig.yaw.iter().enumerate() {
-            let Ok(mut j) = joints.get_mut(*y) else { continue };
-            let want = match target {
-                Some(m) => {
-                    let to = m.p + m.vel * lead(d.kind, pos, m) - pos - j.translation * vec3(1.0, 0.0, 1.0);
-                    (-to.x).atan2(-to.z)
-                }
-                None => (time.elapsed_secs() * 0.25 + te.index_u32() as f32 + i as f32 * 2.1).sin() * 1.3,
-            };
-            let cur = j.rotation.to_euler(EulerRot::YXZ).0;
-            let diff = (want - cur + PI).rem_euclid(2.0 * PI) - PI;
-            let rate = if target.is_some() { 9.0 } else { 1.2 };
-            j.rotation = Quat::from_rotation_y(cur + diff * (1.0 - (-dt * rate * rush).exp()));
-            on_target &= diff.abs() < 0.30;
+        let on_target = tw.track(pos, target, run.time, dt, rush);
+        for (i, y) in rig.yaw.iter().take(3).enumerate() {
+            if let Ok(mut j) = joints.get_mut(*y) {
+                j.rotation = Quat::from_rotation_y(tw.orientation.yaw[i]);
+            }
         }
-        if let Some(p) = rig.pitch
-            && let Ok(mut j) = joints.get_mut(p)
-        {
-            let want = match (d.kind, target) {
-                (TowerKind::Mortar, Some(m)) => 1.22 - 0.35 * (m.p.distance(pos) / range),
-                (TowerKind::Mortar, None) => 0.95,
-                (TowerKind::Skyhook, None) => 0.5,
-                (_, Some(m)) => {
-                    let to = m.p - (pos + Vec3::Y * 1.0);
-                    to.y.atan2(to.xz().length()).clamp(-0.5, 0.8) + if d.kind == TowerKind::Skyhook { 0.35 } else { 0.0 }
-                }
-                _ => 0.0,
-            };
-            let cur = j.rotation.to_euler(EulerRot::YXZ).1;
-            j.rotation = Quat::from_rotation_x(cur + (want - cur) * (1.0 - (-dt * 8.0).exp()) + tw.recoil * 0.02);
+        if let Some(p) = rig.pitch && let Ok(mut j) = joints.get_mut(p) {
+            j.rotation = Quat::from_rotation_x(tw.orientation.pitch);
         }
 
         let Some(m) = target else {
@@ -299,7 +291,7 @@ pub fn towers_fire(
                 sfx.write(Sfx::at(Sound::Cannon, pos));
             }
             TowerKind::Mortar => {
-                let a = muzzle(0);
+                let a = tw.launch_point(pos, 0);
                 let to = (m.p + m.vel * lead(d.kind, pos, m)) * vec3(1.0, 0.0, 1.0) + Vec3::Y * (field.road_level(m.p) + 0.1);
                 commands.spawn((
                     Level,
@@ -339,13 +331,13 @@ pub fn towers_fire(
                     from = o.p;
                     power *= 0.84;
                     next = (done.len() < ARC_JUMPS[lv])
-                        .then(|| marks.iter().filter(|c| !done.contains(&c.e) && c.p.distance(from) < 4.0).min_by(|a, b| a.p.distance(from).total_cmp(&b.p.distance(from))))
+                        .then(|| marks.iter().filter(|c| !done.contains(&c.e) && c.p.distance(from) < 4.0).min_by(|a, b| a.p.distance(from).total_cmp(&b.p.distance(from)).then_with(|| a.order.cmp(&b.order))))
                         .flatten();
                 }
                 sfx.write(Sfx::at(Sound::Zap, pos));
             }
             TowerKind::Lance => {
-                let a = muzzle(0);
+                let a = tw.launch_point(pos, 0);
                 let dir = (m.p - a).normalize_or_zero();
                 let end = a + dir * range;
                 // Stop the visible beam at the ground.
@@ -368,9 +360,12 @@ pub fn towers_fire(
                 sfx.write(Sfx::at(Sound::Lance, pos));
             }
             TowerKind::Skyhook => {
-                for i in 0..2 {
-                    let a = muzzle(i);
-                    let out = (m.p - pos).normalize_or_zero() * 3.0 + Vec3::Y * 7.0 + Vec3::new(rng.random_range(-2.0..2.0), 0.0, rng.random_range(-2.0..2.0));
+                let cell = (tw.cell.y * COLS + tw.cell.x) as u64;
+                let seed = MAPS[run.map].seed.rotate_left(32) ^ cell;
+                let origins = [tw.launch_point(pos, 0), tw.launch_point(pos, 1)];
+                let launches = tw.missiles.get_or_insert_with(|| SmallRng::seed_from_u64(seed));
+                for a in origins {
+                    let out = (m.p - pos).normalize_or_zero() * 3.0 + Vec3::Y * 7.0 + Vec3::new(launches.random_range(-2.0..2.0), 0.0, launches.random_range(-2.0..2.0));
                     commands.spawn((
                         Level,
                         Missile { target: m.e, last: m.p, vel: out, age: 0.0, damage: dmg, splash: d.splash, pierce: d.pierce, source: te },
@@ -394,6 +389,7 @@ fn lead(k: TowerKind, pos: Vec3, m: &Mark) -> f32 {
     if k == TowerKind::Mortar { flight(pos, m.p) } else { 0.0 }
 }
 
+#[allow(clippy::type_complexity, reason = "Bevy injects system parameters and query filters from this signature")]
 pub fn show_upgrades(towers: Query<(&Tower, &Rig), Or<(Changed<Tower>, Added<Rig>)>>, mut vis: Query<&mut Visibility>) {
     for (t, rig) in &towers {
         for (i, set) in rig.upgrades.iter().enumerate() {
@@ -415,7 +411,7 @@ pub fn barricades(
     time: Res<Time>,
     field: Res<Field>,
     mut bugs: Query<(&mut Bug, &Transform), Without<Tower>>,
-    mut towers: Query<(Entity, &mut Tower, &Rig, &Transform)>,
+    mut towers: Query<(Entity, &mut Tower, Option<&Rig>, &Transform)>,
     mut joints: Query<&mut Transform, (Without<Tower>, Without<Bug>)>,
     mut sfx: MessageWriter<Sfx>,
     mut fx: Fx,
@@ -425,7 +421,7 @@ pub fn barricades(
         return;
     }
     let mut rng = rand::rng();
-    let walls: Vec<_> = towers.iter().filter(|(_, t, ..)| t.kind == TowerKind::Barricade && t.born > 0.3).map(|(e, t, _, at)| (e, at.translation, t.level, t.range())).collect();
+    let walls: Vec<_> = towers.iter().filter(|(_, t, ..)| t.kind == TowerKind::Barricade && t.born > 0.3).map(|(e, t, _, at)| (e, at.translation, t.level, t.range(), t.cell.to_array())).collect();
     for (mut b, at) in &mut bugs {
         if b.hp <= 0.0 || b.def().flying || walls.is_empty() {
             b.caught = None;
@@ -433,9 +429,9 @@ pub fn barricades(
         }
         let grip = walls
             .iter()
-            .map(|&(e, p, level, range)| (e, p, snag(level, b.kind), b.reach_open(&field, at.translation, p), range))
+            .map(|&(e, p, level, range, cell)| (e, p, snag(level, b.kind), b.reach_open(&field, at.translation, p), range, cell))
             .filter(|w| w.2 > 0.0 && w.3 < w.4)
-            .max_by(|x, y| x.2.total_cmp(&y.2).then(y.3.total_cmp(&x.3)));
+            .max_by(|x, y| x.2.total_cmp(&y.2).then(y.3.total_cmp(&x.3)).then_with(|| y.5.cmp(&x.5)));
         let Some((e, p, strength, ..)) = grip else {
             b.caught = None;
             continue;
@@ -460,6 +456,7 @@ pub fn barricades(
             continue;
         }
         t.busy *= (-dt * 3.5).exp();
+        let Some(rig) = rig else { continue };
         for (i, e) in rig.wires.iter().enumerate() {
             let Ok(mut j) = joints.get_mut(*e) else { continue };
             let w = now * (31.0 + i as f32 * 7.0);
@@ -715,6 +712,46 @@ pub const FLAT: f32 = FRAC_PI_2;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skyhook_uses_spawn_order_and_its_own_launch_sequence() {
+        fn launch(reverse: bool, cell: IVec2) -> Vec<(Vec3, Vec3)> {
+            let mut app = crate::game::regression::stage();
+            app.init_resource::<CameraRig>().add_message::<Hit>().add_systems(Update, towers_fire);
+            let world = app.world_mut();
+            let at = cell_center(cell);
+            let tower = world.spawn((Tower::new(TowerKind::Skyhook, cell), Transform::from_translation(at))).id();
+            for order in if reverse { [1, 0] } else { [0, 1] } {
+                let mut bug = Bug::new(BugKind::Nib, 0, 0.0, 0.0, 1.0);
+                bug.order = order;
+                bug.remaining = 5.0;
+                world.spawn((bug, Transform::from_translation(at + Vec3::X)));
+            }
+            for tick in 0..100 {
+                if reverse && tick == 30 {
+                    // A scene arrives after the first volley with an unrelated muzzle position.
+                    let joint = app.world_mut().spawn((Transform::from_xyz(8.0, 0.0, 3.0), GlobalTransform::from_xyz(99.0, 0.0, 99.0))).id();
+                    app.world_mut().entity_mut(tower).insert(Rig { yaw: vec![joint], muzzles: vec![joint], ..default() });
+                }
+                if reverse {
+                    let _ = rand::random::<[u32; 8]>();
+                    app.world_mut().spawn_empty();
+                }
+                app.update();
+            }
+            let world = app.world_mut();
+            let salvos: Vec<_> = world.query::<(&Missile, &Transform)>().iter(world).map(|(m, t)| {
+                assert_eq!(world.get::<Bug>(m.target).unwrap().order, 0);
+                (m.vel, t.translation - at)
+            }).collect();
+            assert_eq!(salvos.len(), 4);
+            assert_ne!(salvos[0].0, salvos[2].0);
+            salvos
+        }
+        let reference = launch(false, IVec2::ZERO);
+        assert_eq!(reference, launch(true, IVec2::ZERO));
+        assert_ne!(reference[0].0, launch(false, IVec2::X)[0].0);
+    }
 
     /// One worm, one tower, one hit. Returns the damage done and whether it was slowed.
     fn strike(under: bool, mine: bool) -> (f32, bool) {

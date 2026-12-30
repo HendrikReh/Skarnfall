@@ -1,0 +1,6 @@
+music=4
+effects=5
+difficulty=2
+map0=3
+map1=1
+map2=0
