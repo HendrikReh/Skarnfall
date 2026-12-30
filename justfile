@@ -58,7 +58,7 @@ validate:
     python3 tools/check_assets.py
     python3 tools/test_release.py
     python3 tools/test_line_coverage.py
-    rustfmt --edition 2024 --check src/audio/headroom.rs src/ui/accessibility.rs src/ui/settings.rs src/bugs/encounters.rs src/combat/encounters.rs src/properties.rs src/game/regression.rs src/game/regression/transitions.rs src/game/harness.rs src/game/snapshot.rs src/combat/aiming.rs src/combat/snapshot.rs src/save/storage.rs src/garrison.rs src/dev/settings.rs src/dev/replay.rs
+    rustfmt --edition 2024 --check src/audio/headroom.rs src/ui/accessibility.rs src/ui/settings.rs src/bugs/encounters.rs src/combat/encounters.rs src/properties.rs src/game/regression.rs src/game/regression/transitions.rs src/game/harness.rs src/game/snapshot.rs src/combat/aiming.rs src/combat/snapshot.rs src/save/storage.rs src/garrison.rs src/motion.rs src/motion/tests.rs src/dev/settings.rs src/dev/replay.rs
 
 check-player:
     cargo clippy --release --locked --no-default-features --all-targets -- -D warnings

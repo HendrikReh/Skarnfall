@@ -10,6 +10,7 @@ The project builds one Rust binary. [main.rs](../../src/main.rs) owns startup, B
 | [build](../../src/build.rs) | Selection, placement, purchases, upgrades, refunds and targeting controls |
 | [world](../../src/world.rs) and [land](../../src/land.rs) | Field occupancy, road geometry, flight paths, terrain, lighting and camera |
 | [bugs](../../src/bugs.rs) and [combat](../../src/combat.rs) | Movement, abilities, weapons, Hit messages, damage, death and bounties |
+| [motion](../../src/motion.rs) | Drawing moving parts between two simulation ticks |
 | [rig](../../src/rig.rs) and [fx](../../src/fx.rs) | Named model joints, meshes, short-lived effects and decals |
 | [audio](../../src/audio.rs) and [voice](../../src/voice.rs) | Effect capacity, music levels, announcements and captions |
 | [ui](../../src/ui.rs) and [about](../../src/about.rs) | UI tree, accessibility requests, report text and menus |

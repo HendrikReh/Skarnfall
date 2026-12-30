@@ -18,6 +18,7 @@ use crate::{
     data::*,
     fx::{Fx, Glow},
     game::{Level, Models, Run},
+    motion::Motion,
     rig::Rig,
     world::{CameraRig, Field},
 };
@@ -51,6 +52,7 @@ impl Aim {
 }
 
 #[derive(Component)]
+#[require(Motion)]
 pub struct Tower {
     pub kind: TowerKind,
     pub cell: IVec2,
@@ -480,6 +482,7 @@ pub fn show_mines(time: Res<Time>, towers: Query<(&Tower, &Rig)>, mut joints: Qu
 // ---------------------------------------------------------------- projectiles
 
 #[derive(Component)]
+#[require(Motion)]
 pub struct Shell {
     from: Vec3,
     to: Vec3,
@@ -492,6 +495,7 @@ pub struct Shell {
 }
 
 #[derive(Component)]
+#[require(Motion)]
 pub struct Missile {
     target: Entity,
     last: Vec3,
@@ -576,7 +580,8 @@ pub fn projectiles(
         let dir = m.vel;
         t.look_to(dir, Vec3::Y);
         if rng.random_bool((dt as f64 * 55.0).min(1.0)) {
-            fx.particle(t.translation, -dir * 0.05, Glow::Smoke, 0.5, (0.10, 0.34), 0.0);
+            // One step back, where the missile is still being drawn.
+            fx.particle(t.translation - dir * dt, -dir * 0.05, Glow::Smoke, 0.5, (0.10, 0.34), 0.0);
         }
     }
 }
@@ -639,7 +644,7 @@ pub fn strikes(
         }
         if before < STRIKE_DELAY {
             let col = commands
-                .spawn((Level, Mesh3d(assets.0.clone()), MeshMaterial3d(assets.1.clone()), bevy::light::NotShadowCaster, Transform::from_translation(p + Vec3::Y * 30.0)))
+                .spawn((Level, Motion::default(), Mesh3d(assets.0.clone()), MeshMaterial3d(assets.1.clone()), bevy::light::NotShadowCaster, Transform::from_translation(p + Vec3::Y * 30.0)))
                 .with_child((Mesh3d(assets.0.clone()), MeshMaterial3d(assets.2.clone()), bevy::light::NotShadowCaster, Transform::from_scale(Vec3::new(0.45, 1.0, 0.45))))
                 .id();
             s.column = Some(col);

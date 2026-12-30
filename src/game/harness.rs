@@ -23,6 +23,7 @@ pub(crate) fn stage(map: usize, difficulty: Difficulty) -> App {
         .insert_resource(Field::new(map))
         .init_resource::<Selection>()
         .init_resource::<Relief>()
+        .init_resource::<crate::motion::Blend>()
         .init_resource::<ButtonInput<KeyCode>>()
         .init_resource::<Assets<Mesh>>()
         .init_resource::<Assets<StandardMaterial>>()

@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod encounters;
 
-use bevy::{light::NotShadowCaster, prelude::*};
+use bevy::{ecs::entity::EntityHashMap, light::NotShadowCaster, prelude::*};
 use rand::Rng;
 
 use std::f32::consts::TAU;
@@ -14,12 +14,14 @@ use crate::{
     fx::{Fx, Glow},
     game::{Level, Models, Phase, Run},
     land::Relief,
+    motion::{Blend, Motion},
     rig::Rig,
     ui::RebuildUi,
     world::{CameraRig, Field, MainCamera, Tinted, smooth},
 };
 
 #[derive(Component)]
+#[require(Motion)]
 pub struct Bug {
     /// Run-local spawn order, independent of cosmetic entity allocations.
     pub order: u64,
@@ -38,6 +40,8 @@ pub struct Bug {
     /// Heal or spawn cooldown, by kind.
     pub(crate) special: f32,
     gait: f32,
+    /// `dist` and `gait` one step earlier.
+    before: (f32, f32),
     pub(crate) age: f32,
     pub vel: Vec3,
     pub remaining: f32,
@@ -63,6 +67,7 @@ impl Bug {
             climb: 0.0,
             special: 2.0,
             gait: offset * 9.0,
+            before: (dist, offset * 9.0),
             age: 0.0,
             vel: Vec3::ZERO,
             remaining: f32::MAX,
@@ -86,6 +91,10 @@ impl Bug {
     fn stretch(&self, field: &Field, a: f32, b: f32, p: Vec3) -> f32 {
         let lane = &field.lanes[self.lane];
         (0..=8).map(|k| lane.sample_past(a + (b - a) * k as f32 / 8.0).0.xz().distance(p.xz())).fold(f32::MAX, f32::min)
+    }
+    /// `dist` and `gait` to draw it with.
+    pub fn drawn(&self, blend: &Blend) -> (f32, f32) {
+        (self.before.0.lerp(self.dist, blend.0), self.before.1.lerp(self.gait, blend.0))
     }
     /// What cold and wire leave of its speed.
     pub fn pace(&self) -> f32 {
@@ -152,30 +161,31 @@ fn worm_spine(field: &Field, lane: usize, d: f32, sway: f32) -> Vec3 {
 }
 
 /// Bends the body along the road and pushes up the earth above it.
-pub fn animate_worms(time: Res<Time>, field: Res<Field>, worms: Query<(&Bug, &Rig, &Transform)>, mut parts: Query<&mut Transform, Without<Bug>>) {
+pub fn animate_worms(time: Res<Time>, blend: Res<Blend>, field: Res<Field>, worms: Query<(&Bug, &Rig, &Transform)>, mut parts: Query<&mut Transform, Without<Bug>>) {
     let t = time.elapsed_secs();
     for (b, rig, root) in worms.iter().filter(|(b, ..)| b.kind == BugKind::Sexton) {
         let open = &field.open[b.lane];
+        let (dist, gait) = b.drawn(&blend);
         let back = root.compute_affine().inverse();
         let turn = root.rotation.inverse();
         let step = WORM_LEN / rig.chain.len().max(2) as f32;
         for (k, e) in rig.chain.iter().enumerate() {
             let Ok(mut j) = parts.get_mut(*e) else { continue };
-            let d = b.dist - (k as f32 + 0.5) * step;
+            let d = dist - (k as f32 + 0.5) * step;
             let (a, c) = (worm_spine(&field, b.lane, d - 0.2, b.offset), worm_spine(&field, b.lane, d + 0.2, b.offset));
             j.translation = back.transform_point3((a + c) * 0.5);
             // It screws itself forward a little.
-            let roll = Quat::from_rotation_z((b.gait * 0.55 - k as f32 * 0.5).sin() * 0.16);
+            let roll = Quat::from_rotation_z((gait * 0.55 - k as f32 * 0.5).sin() * 0.16);
             j.rotation = turn * Transform::default().looking_to(c - a, Vec3::Y).rotation * roll;
             // A squeeze that runs from head to tail.
-            let squeeze = 1.0 + 0.07 * (b.gait * 1.1 + k as f32 * 0.9).sin();
+            let squeeze = 1.0 + 0.07 * (gait * 1.1 + k as f32 * 0.9).sin();
             j.scale = Vec3::new(squeeze, squeeze, 1.0);
         }
         for (k, e) in rig.mounds.iter().enumerate() {
             let Ok(mut j) = parts.get_mut(*e) else { continue };
-            let d = b.dist - 0.4 - k as f32 * 1.6;
+            let d = dist - 0.4 - k as f32 * 1.6;
             let (p, dir) = field.floor(b.lane, d);
-            let deep = smooth(0.2, -1.4, openness(open, d)) * smooth(0.0, 2.0, b.dist);
+            let deep = smooth(0.2, -1.4, openness(open, d)) * smooth(0.0, 2.0, dist);
             let heave = 1.0 + 0.10 * (t * 9.0 + k as f32 * 2.0).sin();
             j.translation = back.transform_point3(p - Vec3::Y * 0.05);
             j.rotation = turn * Transform::default().looking_to(dir, Vec3::Y).rotation * Quat::from_rotation_y(k as f32 * 1.9);
@@ -185,19 +195,24 @@ pub fn animate_worms(time: Res<Time>, field: Res<Field>, worms: Query<(&Bug, &Ri
 }
 
 /// Dust over the tunnel, earth at the holes, and the noise of it all.
-pub fn worm_signs(time: Res<Time>, field: Res<Field>, worms: Query<&Bug>, mut rig: ResMut<CameraRig>, mut sfx: MessageWriter<Sfx>, mut fx: Fx) {
+#[allow(clippy::too_many_arguments, reason = "Bevy injects system parameters and query filters from this signature")]
+pub fn worm_signs(time: Res<Time>, blend: Res<Blend>, field: Res<Field>, worms: Query<(Entity, &Bug)>, mut heads: Local<EntityHashMap<f32>>, mut rig: ResMut<CameraRig>, mut sfx: MessageWriter<Sfx>, mut fx: Fx) {
     let dt = time.delta_secs();
     if dt == 0.0 {
         return;
     }
     let mut rng = rand::rng();
-    for b in worms.iter().filter(|b| b.kind == BugKind::Sexton) {
+    let sextons = || worms.iter().filter(|(_, b)| b.kind == BugKind::Sexton);
+    // Where the last frame drew them.
+    let earlier = std::mem::replace(&mut *heads, sextons().map(|(e, b)| (e, b.drawn(&blend).0)).collect());
+    for (e, b) in sextons() {
         let (lane, open) = (&field.lanes[b.lane], &field.open[b.lane]);
         let ground = |d: f32| field.floor(b.lane, d).0;
-        let moved = b.vel.length() * dt;
+        let head = heads[&e];
+        let was = earlier.get(&e).copied().unwrap_or(head);
         for &(a, z) in open {
             // The head breaks the surface.
-            if b.dist >= a && b.dist - moved < a {
+            if head >= a && was < a {
                 let p = ground(a);
                 fx.spout(p, 34, 9.5);
                 fx.shock(p, 3.4, Glow::Sulphur);
@@ -205,14 +220,14 @@ pub fn worm_signs(time: Res<Time>, field: Res<Field>, worms: Query<&Bug>, mut ri
                 sfx.write(Sfx::at(Sound::Breach, p));
             }
             // It goes down again.
-            if b.dist >= z && b.dist - moved < z {
+            if head >= z && was < z {
                 let p = ground(z);
                 fx.spout(p, 12, 5.0);
                 sfx.write(Sfx::at(Sound::Dig, p));
             }
             // Loose earth keeps falling for as long as the body slides through a hole.
             for h in [a, z] {
-                if h > 0.0 && h < lane.len && b.dist > h && b.dist - WORM_LEN < h && rng.random_bool((dt as f64 * 16.0).min(1.0)) {
+                if h > 0.0 && h < lane.len && head > h && head - WORM_LEN < h && rng.random_bool((dt as f64 * 16.0).min(1.0)) {
                     let q = rng.random_range(0.0..TAU);
                     let p = ground(h) + Vec3::new(q.cos(), 0.1, q.sin()) * 0.8;
                     fx.particle(p, Vec3::new(q.cos() * 1.4, rng.random_range(1.5..3.5), q.sin() * 1.4), Glow::Shell, 0.6, (0.14, 0.03), 13.0);
@@ -221,7 +236,7 @@ pub fn worm_signs(time: Res<Time>, field: Res<Field>, worms: Query<&Bug>, mut ri
             }
         }
         if b.under && rng.random_bool((dt as f64 * 11.0).min(1.0)) {
-            let p = ground(b.dist - rng.random_range(0.0..4.0)) + Vec3::new(rng.random_range(-0.5..0.5), 0.15, rng.random_range(-0.5..0.5));
+            let p = ground(head - rng.random_range(0.0..4.0)) + Vec3::new(rng.random_range(-0.5..0.5), 0.15, rng.random_range(-0.5..0.5));
             fx.particle(p, Vec3::Y * rng.random_range(0.6..1.5), Glow::Dust, rng.random_range(0.7..1.3), (0.22, 0.75), 0.0);
             if rng.random_bool(0.5) {
                 fx.particle(p, Vec3::new(rng.random_range(-1.2..1.2), rng.random_range(1.8..3.6), rng.random_range(-1.2..1.2)), Glow::Shell, 0.6, (0.13, 0.03), 13.0);
@@ -250,6 +265,7 @@ pub fn move_bugs(
     for (e, mut b, mut t) in &mut bugs {
         let d = b.def();
         let v = d.speed * b.pace();
+        b.before = (b.dist, b.gait);
         b.slow.0 -= dt;
         b.snag.0 -= dt;
         b.age += dt;
@@ -408,12 +424,13 @@ pub fn dying(time: Res<Time>, relief: Res<Relief>, mut commands: Commands, mut q
     }
 }
 
-pub fn animate_bugs(time: Res<Time>, bugs: Query<(&Bug, &Rig)>, curled: Query<(&Dying, &Rig)>, mut joints: Query<&mut Transform, (Without<Bug>, Without<Dying>)>) {
+pub fn animate_bugs(time: Res<Time>, blend: Res<Blend>, bugs: Query<(&Bug, &Rig)>, curled: Query<(&Dying, &Rig)>, mut joints: Query<&mut Transform, (Without<Bug>, Without<Dying>)>) {
     let t = time.elapsed_secs();
     for (b, rig) in &bugs {
+        let gait = b.drawn(&blend).1;
         for &(e, phase, side) in &rig.legs {
             if let Ok(mut j) = joints.get_mut(e) {
-                let (s, c) = (b.gait + phase).sin_cos();
+                let (s, c) = (gait + phase).sin_cos();
                 j.rotation = Quat::from_rotation_y(s * 0.30) * Quat::from_rotation_z(side * c.max(0.0) * 0.26);
             }
         }

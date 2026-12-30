@@ -4,9 +4,22 @@
 
 1. Before the fixed loop, keyboard, mouse, accessibility and developer input produce actions. The build and run systems read the same messages. Each owns a distinct set of operations. The run system can replace the level or change virtual time.
 2. Bevy runs zero or more 60 Hz ticks. Each tick advances wave flow, movement, creature abilities, barricades, weapon fire, projectiles, Skyfire, hit resolution, death and dying animations in order. A paused or lost run skips this chain.
-3. Per-frame systems animate models, update the camera, play effects and speech, persist changes and refresh the HUD. Speech uses real seconds so fast-forward keeps the words intelligible.
+3. After the last tick, everything combat moves is drawn between its last two positions. [Drawing between ticks](#drawing-between-ticks) explains the rules.
+4. Per-frame systems animate models, update the camera, play effects and speech, persist changes and refresh the HUD. Speech uses real seconds so fast-forward keeps the words intelligible.
 
 At 3× on a 30 FPS display, a frame typically spans six gameplay ticks. An overclocked Frostline needs 12.8 attacks per game second. The old once-per-frame loop allowed at most ten in this case. [The timing scenario](../../src/game/regression.rs) holds an enemy at the entrance and compares actual damage over the same simulated interval.
+
+## Drawing between ticks
+
+A display rarely shows a frame exactly when a tick ends. At 120 Hz every second frame has no tick at all. [motion](../../src/motion.rs) therefore keeps the last two transforms of every moving part and draws the point between them that matches the time left over in the fixed clock. The picture is up to one tick, or 17 ms, behind the simulation.
+
+- `record` runs as the last system of a tick and stores the transform.
+- `blend` runs after the tick loop and writes the drawn transform. It holds the last picture while the run is paused or lost.
+- `restore` runs in `PreUpdate` of the next frame and puts the simulated transform back. Input, the bot and the ticks never read a drawn position.
+
+Creatures, towers, shells and missiles require the `Motion` component. The rig adds it to the joints that combat turns, and Skyfire to its column. Add it to anything else a tick moves. Per-frame systems that read `Bug.dist` or the gait to pose a model must use `Bug::drawn`. The Sexton's breach effects compare its drawn position in two successive frames, so each breach plays once at every display speed.
+
+The [motion tests](../../src/motion/tests.rs) check drawn positions at 60, 120 and 144 Hz, 30 FPS and an uneven pace.
 
 ## Invariants worth testing
 

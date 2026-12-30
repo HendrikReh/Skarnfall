@@ -4,6 +4,7 @@ use bevy::{gltf::GltfMaterialName, prelude::*, world_serialization::WorldInstanc
 
 use crate::{
     build::{Ghost, GhostMaterial},
+    motion::Motion,
     world::{Palette, Tinted},
 };
 
@@ -79,6 +80,10 @@ pub fn attach_rig(
         v.sort();
         v.into_iter().map(|(_, e)| e).collect()
     });
+    // The joints that combat turns. All others are posed anew for every frame.
+    for e in rig.yaw.iter().chain(&rig.pitch).chain(&rig.spin).chain(&rig.wires) {
+        commands.entity(*e).insert(Motion::default());
+    }
     for e in rig.upgrades.iter().flatten() {
         commands.entity(*e).insert(Visibility::Hidden);
     }

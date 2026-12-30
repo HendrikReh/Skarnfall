@@ -15,7 +15,7 @@
 - Selling a tower twice in one frame pays a single refund. Pausing prevents tower changes, speed changes and combat abilities.
 - Routine sounds leave room for alerts during busy battles.
 - Playback is about 6 dB quieter across all channels to leave room for overlapping sounds. Music, effects and voice retain their relative levels and saved settings.
-- Combat advances in fixed steps so a slow frame can include multiple attacks.
+- Combat advances in fixed steps so a slow frame can include multiple attacks. Creatures, turrets and projectiles still move evenly on screens of any refresh rate.
 - Towers can aim before their model loads. The same logical launch points and blocked cells apply at every display speed.
 - Spawn offsets and missile launches use separate seeded sequences. Equally ranked targets favour the earlier spawn.
 

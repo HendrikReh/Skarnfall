@@ -14,6 +14,7 @@ mod garrison;
 mod fx;
 mod game;
 mod land;
+mod motion;
 #[cfg(test)]
 mod properties;
 mod rig;
@@ -191,8 +192,12 @@ fn main() {
 
 /// Combat receives the same delta at 1× and 3×. A defeat also stops any
 /// remaining catch-up ticks in this frame, before virtual time is paused.
+/// What the ticks move is drawn in between them, see `motion`.
 fn install_simulation(app: &mut App) {
     app.insert_resource(Time::<Fixed>::from_hz(60.0))
+        .init_resource::<motion::Blend>()
+        .add_systems(PreUpdate, motion::restore)
+        .add_systems(RunFixedMainLoop, motion::blend.in_set(RunFixedMainLoopSystems::AfterFixedMainLoop))
         .add_systems(
             FixedUpdate,
             (
@@ -206,6 +211,7 @@ fn install_simulation(app: &mut App) {
                 combat::apply_hits,
                 bugs::reap,
                 bugs::dying,
+                motion::record,
             )
                 .chain()
                 .run_if(|run: Res<Run>| !run.paused && run.phase != game::Phase::Lost),

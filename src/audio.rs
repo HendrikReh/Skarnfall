@@ -92,7 +92,7 @@ const KEPT_FREE: usize = 18;
 
 #[derive(Message, Clone, Copy)]
 pub struct Sfx {
-    sound: Sound,
+    pub(crate) sound: Sound,
     at: Option<Vec3>,
 }
 

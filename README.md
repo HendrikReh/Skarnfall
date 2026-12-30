@@ -73,6 +73,7 @@ Read the [engineering guide](docs/README.md), [contribution workflow](CONTRIBUTI
 | --- | --- |
 | `src/data.rs` | Every tower, creature, map, wave, announcement and joke. Waves are written like `nib*12@0.5+3/1`: 12 nibs, 0.5 s apart, after 3 s, on the second road (roads count from 0) |
 | `src/combat.rs`, `src/bugs.rs` | Weapons and creatures |
+| `src/motion.rs` | Draws what combat moves evenly at any refresh rate |
 | `src/land.rs` | Hills, cliffs, table mountains, basins and what drifts through the air |
 | `src/world.rs` | Roads, scenery, light, camera |
 | `src/audio.rs`, `src/voice.rs` | Sounds and music, and the announcer |
