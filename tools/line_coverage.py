@@ -10,7 +10,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "target/coverage-report"
-TEST_FILES = {"audio/headroom.rs", "ui/accessibility.rs", "combat/encounters.rs", "bugs/encounters.rs",
+TEST_FILES = {"audio/headroom.rs", "motion/tests.rs", "ui/accessibility.rs", "combat/encounters.rs", "bugs/encounters.rs",
               "properties.rs", "save/storage/properties.rs", "game/regression.rs",
               "game/regression/trace.rs", "game/regression/transitions.rs", "dev/replay/tests.rs"}
 GROUPS = {
@@ -20,7 +20,7 @@ GROUPS = {
     "Run and wave transitions": ("game.rs",),
     "Interface and controls": ("ui.rs", "ui/settings.rs", "build.rs", "about.rs"),
     "Sound and speech": ("audio.rs", "voice.rs"),
-    "Scene and effects": ("rig.rs", "fx.rs"),
+    "Scene and effects": ("rig.rs", "fx.rs", "motion.rs"),
     "Startup and demo": ("main.rs", "garrison.rs"),
     "Developer tools": ("dev.rs", "dev/settings.rs", "dev/replay.rs",
                         "game/harness.rs", "game/snapshot.rs", "combat/snapshot.rs"),

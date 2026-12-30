@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from line_coverage import classify, parse_lcov, render
+from line_coverage import BY_FILE, ROOT, TEST_FILES, classify, parse_lcov, render
 
 
 class CoverageTests(unittest.TestCase):
@@ -21,6 +21,14 @@ class CoverageTests(unittest.TestCase):
             "#[cfg(test)]\nmod tests {\n    fn setup() {}\n}\n"
         )
         self.sample = "SF:src/game.rs\nDA:3,2\nDA:7,3\nDA:10,0\nDA:14,3\nLF:5\nLH:4\nend_of_record\n"
+
+    def test_every_rust_file_is_classified_before_instrumentation(self):
+        src = ROOT / "src"
+        files = {path.relative_to(src).as_posix() for path in src.rglob("*.rs")}
+        self.assertEqual(files, BY_FILE.keys() | TEST_FILES)
+        self.assertFalse(BY_FILE.keys() & TEST_FILES)
+        self.assertEqual(BY_FILE["motion.rs"], "Scene and effects")
+        self.assertIn("motion/tests.rs", TEST_FILES)
 
     def test_scopes_exclude_tests_and_dependency_macros(self):
         other = "SF:src/properties.rs\nDA:1,20\nend_of_record\nSF:external.rs\nDA:5,1\nend_of_record\n"
