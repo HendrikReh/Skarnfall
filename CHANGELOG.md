@@ -1,6 +1,8 @@
 # Skarnfall changes
 
-## Unreleased
+## 0.4.0
+
+Towers, creatures, waves and difficulty keep their values from 0.3.2.
 
 ### Added
 

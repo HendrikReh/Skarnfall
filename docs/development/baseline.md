@@ -81,13 +81,33 @@ On 31 December 2026 both sweeps used the same locked developer release build fro
 
 ### Where to play by hand
 
-Play each map once on Regular, then check whether Veteran can be won. Record the wave, Beacon health, placements and ability use when a decision feels dull or unfair. The [wave definitions](../../src/data.rs) give the formations. The logs show damage between wave starts and at the end of the game, without identifying which creature got through.
+Play each map once on Regular, then check whether Veteran can be won. Record the wave, Beacon health, placements and ability use when a decision feels dull or unfair. The [wave definitions](../../src/data.rs) give the formations. The survey logs show damage between wave starts and at the end of the game. A [follow-up](#what-reached-the-beacon) identified the creatures.
 
 - **The Undercroft.** In all four Regular and Veteran losses, wave 11 took 17 Beacon points. Regular fell from 20 to 3 and Veteran from 19 to 2. Those totals held until defeat on wave 15. Check whether the player can answer a Cathedral on one road and 30 Nibs on the other, then prepare for the two Cathedrals on the final wave.
 - **Pale Shelf.** Wave 4 accounted for all three points lost in both Regular wins. Check when the player can cover Veils and Drudges on opposite roads. On Veteran, damage on waves 4, 6 and 7 left just 8 and 5 points going into wave 8. Check whether the player can recover before wave 10.
 - **Ochre Flats.** Both Regular wins were perfect. Check whether the opening still calls for meaningful decisions. On Veteran the bot lost one point on wave 6 and another six or five on wave 9.
 
-Two trials per case describe this bot's play. Wait for the owner's assessment before changing waves or difficulty.
+Two trials per case describe this bot's play. The [owner's assessment](#owner-assessment) decided the 0.4 balance.
+
+### What reached the Beacon
+
+On 31 December 2026 a temporary build of `4ab9f4c` logged every creature that reached the Beacon. It ran six bot games at requested 5×, three at once, with no other source change. The logging is not part of the game. Health is what the creature had left.
+
+| Map | Difficulty | Reached the Beacon |
+| --- | --- | --- |
+| Ochre Flats | Veteran | Wave 6 one Veil, wave 9 six Nibs |
+| Pale Shelf | Regular | Wave 4 three Veils |
+| Pale Shelf | Veteran, two runs | Wave 4 five Veils, wave 6 four Drudges, wave 7 a Drudge and two Choristers, wave 10 a Sexton and two Choristers, wave 12 three Nibs |
+| The Undercroft | Regular | Wave 11 two Nibs and the Cathedral at 31% health, wave 15 a Cathedral at 17% |
+| The Undercroft | Veteran | Wave 6 a Veil, wave 11 two Nibs, a Drudge and the Cathedral at 62% health, wave 15 a Cathedral at 57% |
+
+A Cathedral takes 15 of the 20 Beacon points. In both Undercroft losses it came down the first road. None of the 30 Nibs on the second road got through on wave 11.
+
+### Owner assessment
+
+On 30 and 31 December 2026 the owner played by hand on the [release Mac](../decisions/0004-distribution.md#release-target). All three maps were won on Regular and felt fair, including The Undercroft, where the bot loses. Veteran felt hard but manageable. Ochre Flats was won there with a full Beacon. No Veteran win is recorded for Pale Shelf or The Undercroft, by hand or by the bot.
+
+Waves and difficulty therefore stay unchanged in 0.4.
 
 ### Timing and memory after the changes
 
