@@ -2,11 +2,10 @@
 use super::*;
 use crate::{
     audio::{Sfx, Sound},
-    bugs::{Bug, worm_signs},
+    bugs::worm_signs,
     combat::{Tower, load_strike},
     data::*,
     game::regression::encounter,
-    world::Field,
 };
 use bevy::time::TimeUpdateStrategy;
 use std::time::Duration;
@@ -80,12 +79,77 @@ fn a_creature_covers_the_same_ground_in_the_same_time_on_every_screen() {
 }
 
 #[test]
+fn nibs_round_both_undercroft_bends_without_hopping_sideways() {
+    // Each tick must still start at the exact position used for targeting.
+    fn check_restored(field: Res<Field>, bugs: Query<(&Bug, &Transform)>) {
+        for (bug, t) in &bugs {
+            if bug.age > 0.0 {
+                let (p, dir) = field.lanes[bug.lane].sample(bug.dist);
+                assert_eq!(t.translation.xz(), p.xz() + dir.xz().perp() * bug.offset);
+            }
+        }
+    }
+
+    // The first two turns on this road bend in opposite directions. Each
+    // Nib gets the outside of one bend and the inside of the other.
+    for screen in SCREENS {
+        let mut app = stage();
+        app.insert_resource(Field::new(2))
+            .insert_resource(Run::new(2, Difficulty::Regular, false))
+            .add_systems(FixedPreUpdate, check_restored);
+        let offsets = [-0.62, 0.62];
+        let pair = offsets.map(|offset| {
+            app.world_mut()
+                .spawn((
+                    Bug::new(BugKind::Nib, 0, 7.5, offset, 1.0),
+                    Transform::default(),
+                ))
+                .id()
+        });
+        let mut previous: Option<(f32, [Vec2; 2])> = None;
+        for &us in screen.iter().cycle().take(1_200) {
+            frame(&mut app, us);
+            let world = app.world();
+            let bug = world.get::<Bug>(pair[0]).unwrap();
+            let dist = bug.drawn(world.resource::<Blend>()).0;
+            if dist < 8.0 {
+                continue;
+            }
+            let (center, dir) = world.resource::<Field>().lanes[0].sample(dist);
+            let positions = pair.map(|e| at(&app, e).translation.xz());
+            for (p, offset) in positions.into_iter().zip(offsets) {
+                let delta = p - center.xz();
+                assert!((delta.length() - offset.abs()).abs() < 0.005);
+                assert!(delta.dot(dir.xz().perp()) * offset > 0.0);
+            }
+            if let Some((last, before)) = previous {
+                // A longer outside arc needs some extra travel, but a single
+                // joint must never double the distance walked in one frame.
+                for (p, q) in positions.into_iter().zip(before) {
+                    let step = p.distance(q);
+                    assert!(
+                        step < 2.0 * (dist - last),
+                        "{screen:?} µs at {dist}: moved {step} for {} along the road",
+                        dist - last
+                    );
+                }
+            }
+            previous = Some((dist, positions));
+            if dist >= 22.0 {
+                break;
+            }
+        }
+        assert!(previous.unwrap().0 >= 22.0);
+    }
+}
+
+#[test]
 fn pausing_stops_the_picture_where_it_is() {
     let mut app = stage();
     let e = app
         .world_mut()
         .spawn((
-            Bug::new(BugKind::Nib, 0, 4.0, 0.0, 1.0),
+            Bug::new(BugKind::Nib, 0, 11.4, -0.62, 1.0),
             Transform::default(),
         ))
         .id();

@@ -19,7 +19,9 @@ A display rarely shows a frame exactly when a tick ends. At 120 Hz every second 
 
 Creatures, towers, shells and missiles require the `Motion` component. The rig adds it to the joints that combat turns, and Skyfire to its column. Add it to anything else a tick moves. Per-frame systems that read `Bug.dist` or the gait to pose a model must use `Bug::drawn`. The Sexton's breach effects compare its drawn position in two successive frames, so each breach plays once at every display speed.
 
-The [motion tests](../../src/motion/tests.rs) check drawn positions at 60, 120 and 144 Hz, 30 FPS and an uneven pace.
+A bend consists of short straight pieces. Using each piece's heading to draw a creature beside the centre line would snap it sideways at every joint. During `blend`, [`Bug::draw_offset`](../../src/bugs.rs) takes the heading from a quarter unit behind the drawn distance to a quarter unit ahead. It places the creature on its side of the road or flight path and keeps the blended height. The Sexton keeps its separate exposed-body position. Combat and replays still use the original segment heading and position.
+
+The [motion tests](../../src/motion/tests.rs) check drawn positions at 60, 120 and 144 Hz, 30 FPS and an uneven pace. They follow two Nibs through opposite turns in The Undercroft and check the position restored before each tick.
 
 ## Invariants worth testing
 

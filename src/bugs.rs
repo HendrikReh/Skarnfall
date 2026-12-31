@@ -96,6 +96,22 @@ impl Bug {
     pub fn drawn(&self, blend: &Blend) -> (f32, f32) {
         (self.before.0.lerp(self.dist, blend.0), self.before.1.lerp(self.gait, blend.0))
     }
+    /// Draw beside the road using the heading across a short stretch of it.
+    /// The heading of a single segment jumps at each joint. Keep the blended
+    /// height for climbing and flight, and the Sexton's exposed-body position.
+    pub fn draw_offset(&self, field: &Field, blend: &Blend, at: &mut Vec3) {
+        if self.offset == 0.0 || self.kind == BugKind::Sexton {
+            return;
+        }
+        let path = if self.def().flying { &field.air[self.lane] } else { &field.lanes[self.lane] };
+        let d = self.drawn(blend).0;
+        let (center, heading) = path.sample(d);
+        // A quarter unit on either side spans roughly two pieces of a bend.
+        let chord = path.sample(d + 0.25).0 - path.sample(d - 0.25).0;
+        let dir = chord.normalize_or(heading);
+        at.x = center.x - dir.z * self.offset;
+        at.z = center.z + dir.x * self.offset;
+    }
     /// What cold and wire leave of its speed.
     pub fn pace(&self) -> f32 {
         let left = |(time, strength): (f32, f32)| if time > 0.0 { 1.0 - strength } else { 1.0 };

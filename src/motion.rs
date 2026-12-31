@@ -4,7 +4,11 @@
 
 use bevy::prelude::*;
 
-use crate::game::{Phase, Run};
+use crate::{
+    bugs::Bug,
+    game::{Phase, Run},
+    world::Field,
+};
 
 /// Where the last two steps left something. Anything a step moves needs this.
 #[derive(Component, Default)]
@@ -42,14 +46,15 @@ pub fn record(mut moving: Query<(&mut Motion, &Transform)>) {
 pub fn blend(
     clock: Res<Time<Fixed>>,
     run: Res<Run>,
+    field: Res<Field>,
     mut blend: ResMut<Blend>,
-    mut moving: Query<(&Motion, &mut Transform)>,
+    mut moving: Query<(&Motion, &mut Transform, Option<&Bug>)>,
 ) {
     // The clock still ticks in the frame that pauses the game, but nobody moves.
     if !run.paused && run.phase != Phase::Lost {
         blend.0 = clock.overstep_fraction();
     }
-    for (m, mut t) in &mut moving {
+    for (m, mut t, bug) in &mut moving {
         if let Some([from, to]) = m.0
             && from != to
         {
@@ -58,6 +63,9 @@ pub fn blend(
                 rotation: from.rotation.slerp(to.rotation, blend.0),
                 scale: from.scale.lerp(to.scale, blend.0),
             };
+            if let Some(bug) = bug {
+                bug.draw_offset(&field, &blend, &mut t.translation);
+            }
         }
     }
 }
