@@ -26,15 +26,16 @@ For interactive recording, choose a map in the temporary profile, place a tower 
 
 The [ordnance fixture](../../tests/fixtures/replays/ordnance.json) starts The Undercroft with a Skyhook, mortar, mines and wire. It changes aim in a second input batch on tick zero and uses Overclock and Skyfire. With an input file the verifier runs the two playback hosts and compares their results.
 
-## Compare two Macs
+## Local fixture suite
 
-Use the same source files, fixtures, assets, build features and lockfile on both Macs. Include local changes if the checkout is dirty. Record chip, macOS and toolchain versions separately. Build the developer executable on each Mac.
+For release acceptance, build once on the [release Mac](../decisions/0004-distribution.md#release-target) and compare the graphical and renderer-free hosts there. Record the revision, local changes, chip, macOS and toolchain versions.
 
 ```sh
 CARGO_TARGET_DIR="$PWD/target" cargo build --release --locked --features developer
+python3 tools/replay.py --suite
 ```
 
-On the first Mac run `python3 tools/replay.py --suite`. The suite replays these Regular encounters with both hosts.
+The suite replays these Regular encounters with both hosts.
 
 | Fixture | Ticks | What it exercises |
 | --- | ---: | --- |
@@ -42,13 +43,19 @@ On the first Mac run `python3 tools/replay.py --suite`. The suite replays these 
 | [Pale Shelf](../../tests/fixtures/replays/pale_shelf.json) | 1,440 | Recorded bot at requested 5×, two lanes, Overclock and Skyfire |
 | [The Undercroft](../../tests/fixtures/replays/ordnance.json) | 540 | Two tick-zero input batches, missiles, shells, mines and wire |
 
+Both hosts must agree on every tick of each fixture. The initial M4 Pro check on macOS 27.3 with rustc 1.100.1 matched all 2,700 ticks locally.
+
+## Compare two Macs
+
+This optional procedure checks portability. Use the same source files, fixtures, assets, build features and lockfile on both Macs. Record both environments and build the developer executable on each. Run the local fixture suite on the first Mac.
+
 Copy the reviewed `ochre_flats/play.log`, `pale_shelf/play.log` and `ordnance/play.log` files from the printed directory, preserving those subdirectories. Only lines beginning with `tick `, `TRACE_RIG ` and `TRACE_INPUT ` are needed. On the second Mac run
 
 ```sh
 python3 tools/replay.py --reference /path/to/replay-reference
 ```
 
-Each case must pass both comparisons. The two local hosts must agree and the graphical result must match the first Mac's graphical log. A second run on the first Mac tests repeatability only. The initial M4 Pro check on macOS 27.3 with rustc 1.100.1 matched all 2,700 ticks locally.
+This also compares the second Mac’s graphical result with the first Mac’s graphical log. Using the same Mac twice checks repeatability only.
 
 For a separate recording, copy the reviewed action file and reference log to the other Mac. Substitute the directories printed by the tool.
 

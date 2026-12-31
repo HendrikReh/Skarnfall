@@ -1,6 +1,6 @@
 # Testing and profiling
 
-See the [pre-change baseline](baseline.md) for all 18 original outcomes, frame observations and regression evidence.
+Compare the [original survey](baseline.md#original-survey) with the [fixed-step results](baseline.md#fixed-step-results) for all nine cases. The report includes wave observations for the next playtest.
 
 ## Reproduce first
 
@@ -39,7 +39,9 @@ The [encounter test](../../src/game/regression/trace.rs) uses the first 360 tick
 
 ```sh
 just trace-local
-diff -u /path/to/other-mac/encounter.txt target/encounter.txt
+cp -f target/encounter.txt target/encounter-first.txt
+just trace-local
+diff -u target/encounter-first.txt target/encounter.txt
 ```
 
 The test holds snapshots in memory. The explicit recipe writes a local text file. Compare the same revision, lockfile, toolchain and scenario. The first changed row gives the tick number, starting at zero. Inspect the action, queue, next spawn draw, tower totals, enemy positions and resources for that tick. A matching file covers this scenario with no tower model. Use the graphical check as well to exercise the model loader.
@@ -85,13 +87,13 @@ For balance changes compare strategies on identical seeds, placements and reacti
 
 ## Performance targets
 
-Targets require measurements on a base M1 with 8 GB at 1440 × 900. Aim for 60 FPS through 3× late waves, p95 frame time at most 16.7 ms and p95 simulation tick at most 2 ms. The future headless runner targets at least 20×. Investigate a sustained regression above 10% under matched conditions.
+Measure the [release Mac](../decisions/0004-distribution.md#release-target) at 1440 × 900. Aim for 60 FPS through 3× late waves, p95 frame time at most 16.7 ms and p95 simulation tick at most 2 ms. The future headless runner targets at least 20×. Investigate a sustained regression above 10% under matched conditions.
 
 Record p50, p95, p99 and worst frames separately. Profile a dense battle, active Sextons, area damage and simultaneous projectiles. After warm-up, repeat 100 level transitions and track memory, entities, meshes, images, materials and sounds. Separate retained caches from continuing growth.
 
 ### Measure one Mac
 
-Use a native Apple silicon shell and Python 3.9 or later in a logged-in desktop session. Start with the same trusted source snapshot on each Mac. Close other games and let competing builds finish when possible. Run
+Use a native Apple silicon shell and Python 3.9 or later in a logged-in desktop session. Start with a trusted source snapshot and record the revision. Close other games and let competing builds finish when possible. Run
 
 ```sh
 just mac-frames
@@ -99,11 +101,11 @@ just mac-frames
 
 The [frame runner](../../tools/mac_frames.py) checks the asset manifest and builds the locked developer executable. It runs one standard bot on Ochre Flats, Regular, at requested 3×. The game renders to a 1440 × 900 offscreen image with the HUD, default graphics and muted audio. The runner uses a fresh temporary home under `target/frames-*/`, clears inherited developer settings and stops the game after 20 minutes if it fails to exit.
 
-Keep `bot.log` private. Review `report.json` before sharing. It records chip, memory, macOS, compiler, scenario and a digest over the Rust sources, Cargo manifest, lockfile and checked asset manifest. The `shadow_lod_warning` field records whether Bevy logged a missing shadow origin. Check that field before comparing runs. Use separate results for each machine. For a comparison, repeat each case under similar load and check the digest, compiler, outcome and wave range. The bot decides at frame boundaries, so even the same map can produce different battles. Use [replay verification](replay.md#compare-two-macs) for tick comparisons.
+Keep `bot.log` private. Review `report.json` before sharing. It records chip, memory, macOS, compiler, scenario and a digest over the Rust sources, Cargo manifest, lockfile and checked asset manifest. The `shadow_lod_warning` field records whether Bevy logged a missing shadow origin. Check that field before comparing runs. Use separate results for each machine. For a comparison, repeat each case under similar load and check the digest, compiler, outcome and wave range. The bot decides at frame boundaries, so even the same map can produce different battles. Use [replay verification](replay.md#local-fixture-suite) for tick comparisons.
 
 The developer-only `SKARN_FRAMELOG=1` option collects up to 262,144 real frame intervals in memory and prints one JSON array at battle end. Each pair gives the wave at the start of the interval and elapsed nanoseconds. Wave zero covers initial preparation. Waves include the preparation time before the next launch. The runner requires consecutive waves through wave 12. It omits wave zero and wave one as warm-up and also reports waves 10–12 separately. FPS is frame count divided by total elapsed seconds. Percentiles use the nearest rank among individual intervals. The over-budget count includes only intervals strictly longer than 16.7 ms.
 
-This measures game-loop pacing. It excludes visible display presentation and does not measure GPU execution or fixed-tick duration. Test the [packaged player](../operations/releases.md#inspect-the-signed-app) separately on macOS 13 and on a base M1 with 8 GB. Record the OS, chip and memory, launch outcome, visible stutter and any graphical or audio issues alongside the report.
+This measures game-loop pacing. It excludes visible display presentation and does not measure GPU execution or fixed-tick duration. Test the [packaged player](../operations/releases.md#inspect-the-signed-app) separately on the same Mac. Record the OS, chip and memory, launch outcome, visible stutter and any graphical or audio issues alongside the report.
 
 ### Local frame timing rehearsal
 
@@ -122,4 +124,4 @@ The project builds had finished before the second run. Compiler or linker proces
 
 Use one approved screenshot per UI or landscape state. Fix camera, game time and scene inputs. Review differences with tolerance for hardware variation. Verify the three regular maps and Veteran viability with the owner before final tuning.
 
-Repeat the recorded action comparison on supported Macs. The [property testing and line coverage guide](coverage.md) explains the measured baseline and planning targets. Review missed behaviour alongside the numbers.
+Run the [three recorded encounters](replay.md#local-fixture-suite) on the release Mac and compare the two playback modes. The [property testing and line coverage guide](coverage.md) explains the measured baseline and planning targets. Review missed behaviour alongside the numbers.

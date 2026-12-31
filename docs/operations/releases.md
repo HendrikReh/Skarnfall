@@ -1,5 +1,7 @@
 # Preparing a Mac release
 
+The [release target](../decisions/0004-distribution.md#release-target) is the local M4 Pro with 64 GiB of memory. Verify the build, [replay fixtures](../development/replay.md#local-fixture-suite), performance and installation on this Mac. A second Mac is optional.
+
 ## Decide what is compatible
 
 Use patch releases for compatible maintenance, minor releases for gameplay changes before 1.0, and a release candidate suffix during validation. Keep package version, release notes and UI consistent. Profile, settings, checkpoint, simulation, generator, replay and content versions advance independently when their contracts change.
@@ -41,7 +43,7 @@ Review each finding from `just audit`. Use `cargo tree --locked --no-default-fea
 
 [Packaging](../../tools/package.sh) rebuilds the player without developer features. It remaps build paths and copies only [reviewed assets](../content/authoring.md). Run `just verify-package` to repeat checks for the bundle identity and version, Apple silicon executable, signature, private paths, developer controls, credits, licence, third-party inventory, asset bytes and exact file set.
 
-The package check requires the declared macOS 13.0 minimum and reads the executable’s deployment target with `xcrun vtool -show-build`. A target newer than the bundle minimum fails verification. The SDK version can be newer. This check covers the binary metadata only. Use the [single-Mac frame test](../development/testing.md#measure-one-mac) alongside a launch test on the oldest supported system.
+The package check requires the declared macOS 13.0 minimum and reads the executable’s deployment target with `xcrun vtool -show-build`. A target newer than the bundle minimum fails verification. The SDK version can be newer. This check covers the binary metadata only. Use the [single-Mac frame test](../development/testing.md#measure-one-mac) alongside a launch test on the release Mac. Leave older macOS versions unverified unless tested separately.
 
 Extract the local ZIP and verify the installed layout as well.
 
@@ -57,7 +59,7 @@ Launch from outside the source tree. Verify first launch, historical progress, a
 
 Run `just check-notices` on the signed app. It verifies the complete reviewed inventory in `Contents/Resources/THIRD-PARTY.txt` against the locked Apple silicon graph offline. A local package can carry an unreviewed change. The release recipe and manual packaging workflow reject missing notices or a changed inventory. See the [notice review](notices.md) for the sources, recording evidence and update procedure.
 
-Local ad hoc signing does not confer Developer ID distribution or notarization. Public binary distribution needs credentials, licence review, a signed archive, notarization, checksums and installation evidence from a second Mac.
+Local ad hoc signing does not confer Developer ID distribution or notarization. Public binary distribution needs credentials, licence review, a signed archive, notarization, checksums and installation evidence from the release Mac.
 
 ## Release decision
 

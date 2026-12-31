@@ -22,6 +22,8 @@ Start with the [architecture](architecture/overview.md) for a tour of the runnin
 
 ## Release plan
 
+Release acceptance uses the local Apple M4 Pro with 64 GiB of memory, currently on macOS 27.3. Tests on other Macs are optional. See the [release procedure](operations/releases.md) for what to verify on this machine.
+
 Use local Beads for work status and dependencies. The release plan below describes product scope. An entry here makes no claim that a build has shipped.
 
 | Milestone | What a player should be able to do | Evidence for moving on |
@@ -31,7 +33,7 @@ Use local Beads for work status and dependencies. The release plan below describ
 | 0.5 | Unlock Off the Map by holding Ochre Flats, preview or reroll a map, share a code, play 15 waves and continue, resume one run | Bounded generation, shared validation, recovery and performance evidence. A signed download has separate prerequisites |
 | 0.6 | Choose orders, earn options through feats, replay an offline daily challenge | Identical shared offers across profiles, recoverable first attempt, later attempts count as practice |
 | 0.7 | Play The Fen, The Ashfields and Outpost 6 on generated maps | Exercise the entire pipeline with The Fen first. Compare all three for tactical variety and cost |
-| 1.0 | Install a signed build, play six landscapes with reliable saves | Measured performance on supported hardware, clean install, migration, replay and release checks |
+| 1.0 | Install a signed build, play six landscapes with reliable saves | Measured performance on the local Mac, clean install, migration, replay and release checks |
 
 The game stays offline and single-player. New options come through play. A campaign power ladder, accounts, telemetry, online leaderboards, executable plugins, additional player platforms and a full editor are outside 1.0.
 

@@ -1,4 +1,8 @@
-# Before the 0.4 combat changes
+# Combat balance before and after the timing changes
+
+Compare the [fixed-step results](#fixed-step-results) with the original survey below. Each survey covers all three maps at all three difficulties twice.
+
+## Original survey
 
 On 30 December 2026 the existing bot won six of nine games in each of two sweeps. The same three combinations lost both times. The loss wave on Veteran varied by up to four waves. A single win or loss hides that variation.
 
@@ -24,7 +28,7 @@ Each pair shows the first sweep followed by the second. Last wave means the fina
 | The Undercroft | Regular | Lost / Lost | 0 / 0 | 0 / 0 | 6268 / 6268 | 15 / 15 |
 | The Undercroft | Veteran | Lost / Lost | 0 / 0 | 0 / 0 | 6228 / 3246 | 15 / 11 |
 
-The Undercroft on Regular reached the last wave in both trials. Earlier observations of a loss on wave 11 describe another run. Before tuning, repeat these cases after the simulation changes and ask the owner to play all three Regular maps. Check Veteran viability separately.
+The Undercroft on Regular reached the last wave in both trials. Earlier observations of a loss on wave 11 describe another run.
 
 ## Timing and memory
 
@@ -56,3 +60,47 @@ The original release suite passed 38 tests. Adding four targeted scenarios to th
 | Routine effects at reserved capacity | 57 active effects | 56 active effects |
 
 See the [gameplay scenarios](../../src/game/regression.rs) and [sound capacity check](../../src/audio.rs). To compare later builds use `just balance 2` and retain the output locally with the build identity. The [report reader](../../tools/balance_report.py) checks for missing or mismatched results before writing a table.
+
+## Fixed-step results
+
+The bot won six of nine games in each sweep. Every map and difficulty kept its original win or loss. All six Conscript games ended with a full Beacon, up from three in the original survey. Both Veteran runs on The Undercroft reached wave 15, where the original pair reached waves 15 and 11. Pale Shelf on Veteran still ended on waves 10 and 12, in reverse order.
+
+On 31 December 2026 both sweeps used the same locked developer release build from `3bb7948` on the [release Mac](../decisions/0004-distribution.md#release-target). The hardware, macOS, compiler, rendering settings, concurrency and requested speed matched the [original conditions](#conditions). The simulation now runs at 60 ticks per game second. The standard bot makes decisions at frame boundaries, so separate games can take different actions. The paired values give sweep order within a build. They do not represent matched action traces.
+
+| Map | Difficulty | Result | Beacon | Marks | Ore earned | Last wave |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Ochre Flats | Conscript | Won / Won | 20 / 20 | 3 / 3 | 2454 / 2454 | 12 / 12 |
+| Ochre Flats | Regular | Won / Won | 20 / 20 | 3 / 3 | 2454 / 2454 | 12 / 12 |
+| Ochre Flats | Veteran | Won / Won | 13 / 14 | 2 / 2 | 2421 / 2425 | 12 / 12 |
+| Pale Shelf | Conscript | Won / Won | 20 / 20 | 3 / 3 | 3737 / 3737 | 14 / 14 |
+| Pale Shelf | Regular | Won / Won | 17 / 17 | 2 / 2 | 3710 / 3710 | 14 / 14 |
+| Pale Shelf | Veteran | Lost / Lost | 0 / 0 | 0 / 0 | 2498 / 1759 | 12 / 10 |
+| The Undercroft | Conscript | Won / Won | 20 / 20 | 3 / 3 | 7536 / 7536 | 15 / 15 |
+| The Undercroft | Regular | Lost / Lost | 0 / 0 | 0 / 0 | 6280 / 6280 | 15 / 15 |
+| The Undercroft | Veteran | Lost / Lost | 0 / 0 | 0 / 0 | 6259 / 6267 | 15 / 15 |
+
+### Where to play by hand
+
+Play each map once on Regular, then check whether Veteran can be won. Record the wave, Beacon health, placements and ability use when a decision feels dull or unfair. The [wave definitions](../../src/data.rs) give the formations. The logs show damage between wave starts and at the end of the game, without identifying which creature got through.
+
+- **The Undercroft.** In all four Regular and Veteran losses, wave 11 took 17 Beacon points. Regular fell from 20 to 3 and Veteran from 19 to 2. Those totals held until defeat on wave 15. Check whether the player can answer a Cathedral on one road and 30 Nibs on the other, then prepare for the two Cathedrals on the final wave.
+- **Pale Shelf.** Wave 4 accounted for all three points lost in both Regular wins. Check when the player can cover Veils and Drudges on opposite roads. On Veteran, damage on waves 4, 6 and 7 left just 8 and 5 points going into wave 8. Check whether the player can recover before wave 10.
+- **Ochre Flats.** Both Regular wins were perfect. Check whether the opening still calls for meaningful decisions. On Veteran the bot lost one point on wave 6 and another six or five on wave 9.
+
+Two trials per case describe this bot's play. Wait for the owner's assessment before changing waves or difficulty.
+
+### Timing and memory after the changes
+
+The columns use the [original definitions](#timing-and-memory). Three games ran together at each difficulty. Use a [separate frame test](testing.md#measure-one-mac) for the single-window budget.
+
+| Map | Difficulty | First interval worst ms | Later worst ms | Peak GiB | Wall s |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Ochre Flats | Conscript | 2948 / 231 | 155 / 176 | 6.16 / 6.15 | 150.8 / 142.7 |
+| Ochre Flats | Regular | 538 / 218 | 90 / 91 | 6.34 / 6.36 | 161.6 / 162.3 |
+| Ochre Flats | Veteran | 609 / 5543 | 144 / 139 | 7.07 / 6.64 | 195.3 / 195.0 |
+| Pale Shelf | Conscript | 2989 / 235 | 208 / 178 | 6.53 / 6.91 | 210.0 / 199.7 |
+| Pale Shelf | Regular | 2164 / 217 | 111 / 99 | 6.94 / 6.92 | 223.6 / 221.4 |
+| Pale Shelf | Veteran | 533 / 222 | 118 / 194 | 7.36 / 5.99 | 202.0 / 150.9 |
+| The Undercroft | Conscript | 2870 / 226 | 216 / 162 | 7.10 / 7.22 | 252.3 / 239.9 |
+| The Undercroft | Regular | 470 / 212 | 159 / 98 | 7.26 / 7.25 | 254.8 / 253.6 |
+| The Undercroft | Veteran | 474 / 213 | 182 / 166 | 7.85 / 7.77 | 276.4 / 267.9 |
