@@ -31,7 +31,7 @@ Use local Beads for work status and dependencies. The release plan below describ
 | 0.5 | Unlock Off the Map by holding Ochre Flats, preview or reroll a map, share a code, play 15 waves and continue, resume one run | Bounded generation, shared validation, recovery and performance evidence. A signed download has separate prerequisites |
 | 0.6 | Choose orders, earn options through feats, replay an offline daily challenge | Identical shared offers across profiles, recoverable first attempt, later attempts count as practice |
 | 0.7 | Play The Fen, The Ashfields and Outpost 6 on generated maps | Exercise the entire pipeline with The Fen first. Compare all three for tactical variety and cost |
-| 1.0 | Install a signed build, play six landscapes with reliable saves and accessibility support | Measured performance on supported hardware, clean install, migration, replay and release checks |
+| 1.0 | Install a signed build, play six landscapes with reliable saves | Measured performance on supported hardware, clean install, migration, replay and release checks |
 
 The game stays offline and single-player. New options come through play. A campaign power ladder, accounts, telemetry, online leaderboards, executable plugins, additional player platforms and a full editor are outside 1.0.
 

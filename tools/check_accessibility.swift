@@ -1,5 +1,5 @@
 // Exercise the packaged player's macOS accessibility interface in an isolated profile.
-// This checks AXPress and element lifetime. VoiceOver speech still needs a listener.
+// This checks AXPress and element lifetime.
 import AppKit
 import ApplicationServices
 

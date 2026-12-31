@@ -120,6 +120,6 @@ The project builds had finished before the second run. Compiler or linker proces
 
 ## Release evidence
 
-Use the [accessibility checks](accessibility.md) to review button names and input paths. Use one approved screenshot per UI or landscape state. Fix camera, game time and scene inputs. Review differences with tolerance for hardware variation. Check name, focus, pause, independent volumes, captions, keyboard shortcuts, colour cues and VoiceOver manually. Verify the three regular maps and Veteran viability with the owner before final tuning.
+Use one approved screenshot per UI or landscape state. Fix camera, game time and scene inputs. Review differences with tolerance for hardware variation. Verify the three regular maps and Veteran viability with the owner before final tuning.
 
 Repeat the recorded action comparison on supported Macs. The [property testing and line coverage guide](coverage.md) explains the measured baseline and planning targets. Review missed behaviour alongside the numbers.

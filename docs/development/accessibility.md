@@ -42,7 +42,7 @@ The M4 Pro run on macOS 27.3 showed the motion control on the menu and pause scr
 
 ## Native macOS button check
 
-Run this from a trusted checkout in a logged-in Mac desktop session with the Swift toolchain and an Accessibility-authorized terminal. The check fails without that permission. It never prompts for access or toggles VoiceOver.
+This optional diagnostic helps investigate button problems. Run it from a trusted checkout in a logged-in Mac desktop session with the Swift toolchain and an Accessibility-authorized terminal. The check fails without that permission. It never prompts for access or toggles VoiceOver.
 
 ```sh
 just package
@@ -57,11 +57,11 @@ The check reads button names and sends native `AXPress` actions. It checks which
 
 On an M4 Pro with macOS 27.3, the earlier player invalidated the Voice down button even at zero and exposed eight unnamed images behind About. The updated local 0.3.2 player passed the native check. The original motion button worked in both directions. The original Voice controls reported zero, one and zero again while paused. About exposed only Close and Copy for a Bug Report. VoiceOver was off during this run.
 
-## Manual VoiceOver and audio review
+## Optional controls and audio checks
 
-A successful native check does not tell us what VoiceOver speaks, where its cursor moves or how the mix sounds. Use a separate listening session.
+Check locked and unlocked maps, the selected difficulty and both motion settings. Open About and confirm that the controls behind it stay inactive. Dismiss the dialog and check focus. Start a battle, pause, adjust the same volume button several times and check that the displayed level follows each press. Resume, retry after a loss and check the victory screen.
 
-With VoiceOver active, navigate the locked and unlocked maps, open About and check that the underlying controls cannot be pressed. Dismiss it and start a battle. Press the same volume button several times and check whether the cursor stays on it and VoiceOver speaks the new level. Check the selected difficulty, both motion states and focus when opening and closing a dialog. Pause, adjust each audio level and verify the other channels by ear. Mute Voice during an announcement and read the caption. Resume, lose and retry, then check the victory screen. Record the Mac model, system version, window size, spoken names, unexpected focus changes and any action requiring sighted assistance. Use the normal player build for listening because capture sessions mute the audio.
+Use the normal player build to listen because capture sessions mute the audio. Adjust Music, Effects and Voice separately and check that the other channels keep their levels. Mute Voice during an announcement and check that the caption stays visible.
 
 ## Compare battle sound
 

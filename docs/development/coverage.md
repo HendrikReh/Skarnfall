@@ -50,7 +50,7 @@ The M4 Pro run used rustc 1.100.1 and LLVM 23.1.8 on macOS 27.3. All 75 instrume
 | Startup and demo | 18 | 239 | 7.5% | — |
 | **Total** | **2,407** | **4,953** | **48.6%** | — |
 
-The initial measurement highlighted gaps in combat and transitions. Planning targets do not block a build. Visual comparisons, VoiceOver, audio quality and owner playtesting still require their own [release evidence](testing.md).
+The initial measurement highlighted gaps in combat and transitions. Planning targets do not block a build. Visual comparisons, audio quality and owner playtesting still require their own [release evidence](testing.md).
 
 ## Combat and creature encounters
 
@@ -90,4 +90,4 @@ A disposable build with six deliberate changes triggered all six scenarios. They
 
 After adding the motion preference and exercising the [button tree](accessibility.md), all 99 developer tests passed. Interface and controls rose from 44 of 895 lines (4.9%) to 596 of 926 (64.4%). Across the crate the change was from 3,226 of 4,953 (65.1%) to 3,859 of 5,004 (77.1%). The denominators grew because this change added application code as well as tests.
 
-A disposable build with five deliberate changes produced six expected failures. The tests caught retained focus on two screens, a hidden wave control accepting activation, Voice changing Music, impact shake with reduced motion and failure to save a motion-only change. The tests inspect AccessKit names and actions within the game. The [manual review](accessibility.md#manual-voiceover-and-audio-review) covers what a player actually hears.
+A disposable build with five deliberate changes produced six expected failures. The tests caught retained focus on two screens, a hidden wave control accepting activation, Voice changing Music, impact shake with reduced motion and failure to save a motion-only change. The tests inspect AccessKit names and actions within the game. The [optional audio checks](accessibility.md#optional-controls-and-audio-checks) cover what a player actually hears.
