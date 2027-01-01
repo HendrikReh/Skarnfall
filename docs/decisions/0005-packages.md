@@ -1,6 +1,6 @@
 # 0005 · Cut the packages along the rules
 
-**Proposed.** Tests, balance runs and tools need battles without a Mac window. As long as rules, models and saves shared one package, every rule could reach a renderer, and nothing but care kept it from doing so.
+**Accepted.** Tests, balance runs and tools need battles without a Mac window. As long as rules, models and saves shared one package, every rule could reach a renderer, and nothing but care kept it from doing so.
 
 Keep three packages in one workspace. `skarnfall-core` holds the rules. The game and `skarnfall-sim` depend on it and not on each other. The game stays at the root of the repository, so assets, packaging and existing links keep their places.
 
