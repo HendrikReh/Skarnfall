@@ -5,16 +5,18 @@ Compare the [original survey](baseline.md#original-survey) with the [fixed-step 
 ## Reproduce first
 
 ```sh
-cargo test --locked --release game::regression
-cargo test --locked --release encounters::
+cargo test --workspace --locked --release regression
+cargo test --workspace --locked --release encounters::
 cargo test --locked --release save::
-cargo test --locked --release data::guide
+cargo test --locked --release guide::
 cargo test --locked --release voice::
 ```
 
+`cargo test` alone runs the game's own tests. Add `--workspace` for all three packages or `-p skarnfall-core` for the rules. `just test-packages` tests each package on its own, because Cargo combines their features in a workspace build. It also checks that no renderer has reached core or the simulator.
+
 The wave test deliberately starts with an empty world and one queued spawn. The sale test sends two messages in the same frame. The timing test compares Frostline damage after 180 ticks at 30, 60 and 120 FPS and irregular intervals at 1×, 3×, 5× and 12×. Slow frames can consume less virtual time than requested. Compare equal simulation ticks.
 
-The [combat encounters](coverage.md#combat-and-creature-encounters) use stationary formations to isolate weapon rules and a fixed-step battle to verify Brooder rewards and wave timing. Run the same filter with `--no-default-features` to check the player build.
+The [combat encounters](coverage.md#combat-and-creature-encounters) use stationary formations to isolate weapon rules and a fixed-step battle to verify Brooder rewards and wave timing. The [attached battle](../../src/game/regression/attached.rs) runs the same orders with and without the game's models, effects and camera and compares the state after every tick.
 
 Storage tests use isolated directories and historical fixtures. Include read failures, unknown versions, backup corruption and failed writes when changing the format. No test should need a player's home directory.
 
@@ -35,7 +37,7 @@ For a separate visual check, open and dismiss About, lose a battle, retry, win, 
 
 ## Compare a scripted encounter
 
-The [encounter test](../../src/game/regression/trace.rs) uses the first 360 ticks of Ochre Flats on Regular. It starts a wave and buys a Frostline, uses Overclock, upgrades, changes aim, calls Skyfire and sells the tower. It injects actions before fixed ticks and compares snapshots after combat. It checks the reference at 1× against faster, slower and irregular frame schedules.
+The [encounter test](../../crates/core/src/regression/trace.rs) uses the first 360 ticks of Ochre Flats on Regular. It starts a wave and buys a Frostline, uses Overclock, upgrades, changes aim, calls Skyfire and sells the tower. It injects actions before fixed ticks and compares snapshots after combat. It checks the reference at 1× against faster, slower and irregular frame schedules.
 
 ```sh
 just trace-local
@@ -44,7 +46,7 @@ just trace-local
 diff -u target/encounter-first.txt target/encounter.txt
 ```
 
-The test holds snapshots in memory. The explicit recipe writes a local text file. Compare the same revision, lockfile, toolchain and scenario. The first changed row gives the tick number, starting at zero. Inspect the action, queue, next spawn draw, tower totals, enemy positions and resources for that tick. A matching file covers this scenario with no tower model. Use the graphical check as well to exercise the model loader.
+The test holds snapshots in memory. The explicit recipe writes a local text file. Compare the same revision, lockfile, toolchain and scenario. The first changed row gives the tick number, starting at zero. Inspect the action, queue, next spawn draw, tower totals, enemy positions and resources for that tick. A matching file covers this scenario in core, without a tower model. Use the graphical check as well to exercise the model loader.
 
 ## Reproduce a bot result
 

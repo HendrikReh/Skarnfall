@@ -1,8 +1,8 @@
 //! Exercise the actual button tree and AccessKit request path without an audio device or renderer.
 use super::*;
 use crate::{
-    build::build_actions,
-    game::{self, Action, LoadLevel},
+    build::{pick, settle},
+    game::{self, LoadLevel},
     save::Storage,
     world::{self, BeaconSweep, CameraRig, MainCamera},
 };
@@ -13,6 +13,7 @@ use bevy::{
     },
     time::TimeUpdateStrategy,
 };
+use skarnfall_core::{build::build_actions, run::run_actions};
 use std::time::Duration;
 
 fn screen(demo: bool) -> App {
@@ -35,8 +36,11 @@ fn screen(demo: bool) -> App {
                 drop_focus,
                 assistive_press,
                 game::keyboard,
+                game::menu_actions,
+                pick,
                 build_actions,
-                game::run_actions,
+                run_actions,
+                settle,
                 game::apply_speed,
             )
                 .chain()
@@ -45,6 +49,7 @@ fn screen(demo: bool) -> App {
         .add_systems(
             Update,
             (
+                watch_run,
                 rebuild,
                 tower_panel,
                 live_text,

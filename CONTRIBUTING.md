@@ -20,7 +20,7 @@ just clippy-local
 just validate
 ```
 
-`just verify` runs the automated local gates. Both feature configurations use the release profile. The package omits the developer feature. Run `just test-player` to test that configuration separately. Use `cargo test --locked --release game::regression` to focus on the gameplay boundaries. In agent worktrees prefer the local recipes. Each scopes Cargo output to this checkout.
+`just verify` runs the automated local gates. Both feature configurations use the release profile. The package omits the developer feature. Run `just test-player` to test that configuration separately. Use `cargo test --locked --release -p skarnfall-core` to focus on the rules. Run `just test-packages` after changing a manifest or moving code between the [packages](docs/architecture/overview.md). In agent worktrees prefer the local recipes. Each scopes Cargo output to this checkout.
 
 Run `just properties-local` for generated checks. Use `just coverage-local` for a fresh subsystem report. See [property testing and line coverage](docs/development/coverage.md) for seed replay, LLVM setup and coverage scope.
 
@@ -30,7 +30,7 @@ The [release checks](docs/operations/releases.md) include a local snapshot for c
 
 ## Conventions
 
-Keep gameplay in simulation time and speaker pacing in real time. UI, accessibility and bot requests use the same validated actions. Never use a translated label or a transient ECS entity as a persistent identifier. Treat errors at storage and content boundaries as recoverable. Keep project Rust safe and lint exceptions local with an explanation.
+Keep rules in `crates/core` and everything that shows, plays, saves or reads input in the game. Keep gameplay in simulation time and speaker pacing in real time. UI, accessibility and bot requests use the same validated actions. Never use a translated label or a transient ECS entity as a persistent identifier. Treat errors at storage and content boundaries as recoverable. Keep project Rust safe and lint exceptions local with an explanation.
 
 Format new Rust modules with rustfmt. Existing files use a compact style. Keep whole-file formatting changes separate from fixes. Explain lasting trade-offs in a [decision record](docs/decisions/README.md). Change tests, relevant reference tables and end-user instructions together.
 

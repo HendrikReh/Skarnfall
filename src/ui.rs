@@ -16,16 +16,14 @@ use bevy::{
     ui_widgets::{Activate, Button},
 };
 
-use crate::{
-    about,
-    audio::{Sfx, Sound},
-    build::Selection,
+use skarnfall_core::{
     combat::{Aim, Tower},
+    cues::{Sfx, Sound},
     data::*,
-    game::{Action, OVERCLOCK_COOLDOWN, Phase, Run, STRIKE_COOLDOWN},
-    save::Save,
-    voice::Announcer,
+    run::{Action, OVERCLOCK_COOLDOWN, Phase, Run, STRIKE_COOLDOWN},
 };
+
+use crate::{about, build::Selection, save::Save, voice::Announcer};
 
 const INK: Color = Color::srgba(0.050, 0.066, 0.070, 0.93);
 const INK_2: Color = Color::srgba(0.105, 0.130, 0.135, 0.96);
@@ -215,6 +213,15 @@ fn results(p: &mut ChildSpawnerCommands, save: &Save, map: usize) {
 }
 
 // ---------------------------------------------------------------- build / rebuild
+
+/// A pause and the end of a battle, or going on after it, change the whole screen.
+pub fn watch_run(run: Res<Run>, mut last: Local<(bool, bool)>, mut out: MessageWriter<RebuildUi>) {
+    let now = (run.paused, run.over());
+    if *last != now {
+        *last = now;
+        out.write(RebuildUi);
+    }
+}
 
 #[allow(clippy::too_many_arguments)]
 pub fn rebuild(mut msgs: MessageReader<RebuildUi>, mut commands: Commands, old: Query<Entity, With<UiRoot>>, run: Res<Run>, save: Res<Save>, storage: Res<crate::save::Storage>, server: Res<AssetServer>, graphics: Option<Res<RenderAdapterInfo>>) {

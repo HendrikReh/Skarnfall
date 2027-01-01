@@ -18,9 +18,9 @@ pub(super) const MINE_OFFSETS: [Vec3; 6] = [
 ];
 
 #[derive(Default)]
-pub(super) struct Orientation {
-    pub(super) yaw: [f32; 3],
-    pub(super) pitch: f32,
+pub struct Orientation {
+    pub yaw: [f32; 3],
+    pub pitch: f32,
 }
 
 impl Tower {

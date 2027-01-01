@@ -1,15 +1,36 @@
 use super::*;
+use crate::{Rules, combat::Aim, stage};
+use bevy::time::TimeUpdateStrategy;
 use serde_json::json;
+use std::time::Duration;
+
+/// Whether the tape could be followed to its end.
+fn follow(tape: Tape) -> bool {
+    let (map, level) = tape.identity().unwrap();
+    let limit = tape.ticks + 2;
+    let mut app = stage(map, level);
+    app.add_plugins((MinimalPlugins, Rules))
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+            100,
+        )));
+    Session::playback(tape).install(&mut app);
+    (0..limit)
+        .find_map(|_| {
+            app.update();
+            app.world().resource::<Session>().result()
+        })
+        .expect("a replay that advances")
+}
 
 #[test]
 fn authored_encounters_complete_all_recorded_ticks() {
     for input in [
-        include_str!("../../../tests/fixtures/replays/ochre_flats.json"),
-        include_str!("../../../tests/fixtures/replays/pale_shelf.json"),
-        include_str!("../../../tests/fixtures/replays/ordnance.json"),
+        include_str!("../../../../tests/fixtures/replays/ochre_flats.json"),
+        include_str!("../../../../tests/fixtures/replays/pale_shelf.json"),
+        include_str!("../../../../tests/fixtures/replays/ordnance.json"),
     ] {
         let tape = Tape::read(input.as_bytes()).unwrap();
-        assert!(Session::new(tape, true, true).run_headless());
+        assert!(follow(tape));
     }
 }
 
@@ -74,14 +95,10 @@ fn rejects_incompatible_or_unbounded_tapes() {
 
 #[test]
 fn input_frames_on_one_tick_preserve_deferred_spawns_and_ignore_entity_ids() {
-    let mut source = harness::stage(0, Difficulty::Regular);
+    let mut source = stage(0, Difficulty::Regular);
     source
-        .insert_resource(Session::new(
-            Tape::new(0, Difficulty::Regular, 120),
-            false,
-            false,
-        ))
-        .add_systems(Update, (record, build_actions, game::run_actions).chain());
+        .insert_resource(Session::recording(120))
+        .add_systems(Update, (record, build_actions, run_actions).chain());
     let cell = IVec2::new(1, 2);
     source
         .world_mut()
@@ -99,18 +116,18 @@ fn input_frames_on_one_tick_preserve_deferred_spawns_and_ignore_entity_ids() {
     let recorded = Tape::read(encoded.as_slice()).unwrap();
     assert_eq!(recorded.batches.len(), 2);
     assert!(recorded.batches.iter().all(|batch| batch.tick == 0));
-    let mut replay = harness::stage(0, Difficulty::Regular);
+    let mut replay = stage(0, Difficulty::Regular);
     for _ in 0..20 {
         replay.world_mut().spawn_empty();
     }
-    Session::new(recorded, true, true).install(&mut replay);
+    Session::playback(recorded).install(&mut replay);
     replay.update();
     replay.world_mut().run_schedule(FixedPreUpdate);
     let world = replay.world();
     let entity = world.resource::<Field>().towers[&cell];
     assert_ne!(original, entity);
     let tower = world.get::<Tower>(entity).unwrap();
-    assert_eq!((tower.level, tower.aim), (1, combat::Aim::Strongest));
+    assert_eq!((tower.level, tower.aim), (1, Aim::Strongest));
     assert_eq!(
         world.resource::<Run>().ore,
         source.world().resource::<Run>().ore
@@ -127,6 +144,6 @@ fn missing_targets_or_an_unpaired_pause_fail_instead_of_hanging() {
             tick: 0,
             actions: vec![input],
         }];
-        assert!(!Session::new(tape, true, true).run_headless());
+        assert!(!follow(tape));
     }
 }

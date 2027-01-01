@@ -59,7 +59,7 @@ The original release suite passed 38 tests. Adding four targeted scenarios to th
 | Commands sent while paused | Changed ore and speed and started both abilities | Preserve the economy and combat state |
 | Routine effects at reserved capacity | 57 active effects | 56 active effects |
 
-See the [gameplay scenarios](../../src/game/regression.rs) and [sound capacity check](../../src/audio.rs). To compare later builds use `just balance 2` and retain the output locally with the build identity. The [report reader](../../tools/balance_report.py) checks for missing or mismatched results before writing a table.
+See the [gameplay scenarios](../../crates/core/src/regression.rs) and [sound capacity check](../../src/audio.rs). To compare later builds use `just balance 2` and retain the output locally with the build identity. The [report reader](../../tools/balance_report.py) checks for missing or mismatched results before writing a table.
 
 ## Fixed-step results
 
@@ -81,7 +81,7 @@ On 31 December 2026 both sweeps used the same locked developer release build fro
 
 ### Where to play by hand
 
-Play each map once on Regular, then check whether Veteran can be won. Record the wave, Beacon health, placements and ability use when a decision feels dull or unfair. The [wave definitions](../../src/data.rs) give the formations. The survey logs show damage between wave starts and at the end of the game. A [follow-up](#what-reached-the-beacon) identified the creatures.
+Play each map once on Regular, then check whether Veteran can be won. Record the wave, Beacon health, placements and ability use when a decision feels dull or unfair. The [wave definitions](../../crates/core/src/data.rs) give the formations. The survey logs show damage between wave starts and at the end of the game. A [follow-up](#what-reached-the-beacon) identified the creatures.
 
 - **The Undercroft.** In all four Regular and Veteran losses, wave 11 took 17 Beacon points. Regular fell from 20 to 3 and Veteran from 19 to 2. Those totals held until defeat on wave 15. Check whether the player can answer a Cathedral on one road and 30 Nibs on the other, then prepare for the two Cathedrals on the final wave.
 - **Pale Shelf.** Wave 4 accounted for all three points lost in both Regular wins. Check when the player can cover Veils and Drudges on opposite roads. On Veteran, damage on waves 4, 6 and 7 left just 8 and 5 points going into wave 8. Check whether the player can recover before wave 10.

@@ -1,13 +1,12 @@
 //! Look at what is drawn, frame by frame, at the pace of different screens.
 use super::*;
-use crate::{
-    audio::{Sfx, Sound},
-    bugs::worm_signs,
-    combat::{Tower, load_strike},
-    data::*,
-    game::regression::encounter,
-};
+use crate::{bugs::worm_signs, combat::load_strike, game::regression::encounter};
 use bevy::time::TimeUpdateStrategy;
+use skarnfall_core::{
+    Rules,
+    cues::{Sfx, Sound},
+    data::*,
+};
 use std::time::Duration;
 
 /// 60, 120 and 144 Hz, a slow screen and an uneven one, in microseconds per frame.
@@ -21,9 +20,9 @@ const SCREENS: [&[u64]; 5] = [
 
 fn stage() -> App {
     let mut app = encounter();
-    app.add_plugins(MinimalPlugins)
+    app.add_plugins((MinimalPlugins, Rules))
         .add_systems(Startup, load_strike);
-    crate::install_simulation(&mut app);
+    crate::show_battle(&mut app);
     frame(&mut app, 0);
     app
 }
@@ -66,7 +65,7 @@ fn a_creature_covers_the_same_ground_in_the_same_time_on_every_screen() {
                     continue;
                 }
                 let bug = world.get::<Bug>(e).unwrap();
-                let dist = bug.drawn(world.resource::<Blend>()).0;
+                let dist = bug.drawn(world.resource::<Blend>().0).0;
                 let place = world.resource::<Field>().lanes[0].sample(start + walked).0;
                 let off = at(&app, e).translation.xz().distance(place.xz());
                 assert!(
@@ -111,7 +110,7 @@ fn nibs_round_both_undercroft_bends_without_hopping_sideways() {
             frame(&mut app, us);
             let world = app.world();
             let bug = world.get::<Bug>(pair[0]).unwrap();
-            let dist = bug.drawn(world.resource::<Blend>()).0;
+            let dist = bug.drawn(world.resource::<Blend>().0).0;
             if dist < 8.0 {
                 continue;
             }

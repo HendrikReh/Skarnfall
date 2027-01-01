@@ -1,11 +1,15 @@
 //! Shared stable state projection. Only used in tests and explicit development traces.
-use super::*;
-use crate::combat::{Missile, Shell};
-use bevy::ecs::system::SystemParam;
+use crate::{
+    bugs::Bug,
+    combat::{Missile, Shell, Strike, Tower},
+    run::Run,
+};
+use bevy::{ecs::system::SystemParam, prelude::*};
+use rand::Rng;
 use serde_json::{Value, json};
 
 #[derive(SystemParam)]
-pub(crate) struct Snapshot<'w, 's> {
+pub struct Snapshot<'w, 's> {
     run: Res<'w, Run>,
     towers: Query<'w, 's, &'static Tower>,
     bugs: Query<'w, 's, (&'static Bug, &'static Transform)>,
@@ -21,7 +25,7 @@ fn sorted(values: impl Iterator<Item = Value>) -> Vec<Value> {
 }
 
 impl Snapshot<'_, '_> {
-    pub(crate) fn state(&self) -> Value {
+    pub fn state(&self) -> Value {
         let run = &self.run;
         let order = |entity| self.bugs.get(entity).ok().map(|(bug, _)| bug.order);
         let cell = |entity| {

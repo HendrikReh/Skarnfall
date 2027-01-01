@@ -48,7 +48,7 @@ fn play(mix: &Mixer, cue: &Cue, save: &Save, duck: &mut Duck) -> AudioSink {
         voice::volume(save.voice)
     } else {
         let (name, _) = cue.clip.rsplit_once('_').unwrap();
-        let &(_, _, _, base, _, _, amount) = Sound::TABLE.iter().find(|row| row.1 == name).unwrap();
+        let &(_, _, _, base, _, _, amount) = TABLE.iter().find(|row| row.1 == name).unwrap();
         duck.effect(amount, cue.near);
         playback_volume(effect_gain(base, cue.near, save.effects))
     };

@@ -10,7 +10,10 @@ TARGET = "aarch64-apple-darwin"
 
 
 def player_graph(graph):
-    """Keep normal and build edges, even when a test also uses the same crate."""
+    """Keep normal and build edges, even when a test also uses the same crate.
+
+    Packages of this workspace are Skarnfall itself. Their dependencies count, they do not.
+    """
     root = graph["resolve"]["root"]
     nodes = {node["id"]: node for node in graph["resolve"]["nodes"]}
     seen = set()
@@ -23,7 +26,7 @@ def player_graph(graph):
         for dependency in nodes[current]["deps"]:
             if any(edge["kind"] != "dev" for edge in dependency["dep_kinds"]):
                 todo.append(dependency["pkg"])
-    return seen - {root}
+    return seen - set(graph["workspace_members"])
 
 
 def inventory(*, offline):

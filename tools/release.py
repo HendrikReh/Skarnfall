@@ -24,7 +24,7 @@ SOURCE_FILES = {
     "tools/reference/search.js", "tools/reference/reference.css",
 }
 SOURCE_TYPES = {
-    "src": {".rs"}, "docs": {".md", ".png"}, "tests": {".json", ".txt"},
+    "src": {".rs"}, "crates": {".rs", ".toml"}, "docs": {".md", ".png"}, "tests": {".json", ".txt"},
     "pages": {".html", ".js", ".css", ".svg", ".png", ".webp", ".mp4"},
     "tools": {".py", ".sh"},
 }

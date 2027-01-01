@@ -1,6 +1,6 @@
 //! A short scripted encounter. Keep the trace in memory unless explicitly requested.
 use super::*;
-use crate::combat;
+use crate::snapshot::Snapshot;
 use bevy::time::TimeUpdateStrategy;
 
 const CELL: IVec2 = IVec2::new(1, 2);
@@ -34,22 +34,18 @@ fn script(trace: Res<Trace>, field: Res<Field>, mut actions: MessageWriter<Actio
     }
 }
 
-fn capture(mut trace: ResMut<Trace>, snapshot: snapshot::Snapshot) {
+fn capture(mut trace: ResMut<Trace>, snapshot: Snapshot) {
     let tick = trace.0.len();
     trace.0.push(format!("tick {tick} {}", snapshot.state()));
 }
 
 fn play(speed: f32, frames_us: &[u64]) -> Vec<String> {
     let mut app = stage();
-    app.add_plugins(MinimalPlugins)
-        .add_message::<combat::Hit>()
-        .init_resource::<CameraRig>()
+    app.add_plugins((MinimalPlugins, Rules))
         .init_resource::<Trace>()
-        .add_systems(Startup, combat::load_strike)
         .add_systems(FixedPreUpdate, (script, build_actions, run_actions).chain())
         .add_systems(FixedPostUpdate, capture)
         .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO));
-    crate::install_simulation(&mut app);
     let world = app.world_mut();
     world
         .resource_mut::<Time<Virtual>>()

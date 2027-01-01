@@ -18,7 +18,7 @@ The [review catalogue](../../tools/upstream/review.json) maps the 46 crate versi
 
 ## Speech evidence
 
-The [recording script](../../tools/build_voice.py) uses the [game’s lines](../../src/data.rs), Kokoro v1.0, Heart and Emma in a layered mix. The [asset manifest](../../tools/assets.sha256) identifies the 16 Ogg recordings. The app omits model weights, voice tensors, Python libraries and generation tools.
+The [recording script](../../tools/build_voice.py) uses the [game’s lines](../../crates/core/src/data.rs), Kokoro v1.0, Heart and Emma in a layered mix. The [asset manifest](../../tools/assets.sha256) identifies the 16 Ogg recordings. The app omits model weights, voice tensors, Python libraries and generation tools.
 
 The [model card](https://huggingface.co/hexgrad/Kokoro-82M/blob/f3ff3571791e39611d31c381e3a41a3af07b4987/README.md) lists Apache-2.0 for the weights and credits StyleTTS 2, Koniwa tnc and SIWIS. The app retains those references and the [voice catalogue](https://huggingface.co/hexgrad/Kokoro-82M/blob/f3ff3571791e39611d31c381e3a41a3af07b4987/VOICES.md). These are [upstream reference hashes](https://huggingface.co/hexgrad/Kokoro-82M/tree/f3ff3571791e39611d31c381e3a41a3af07b4987) for that revision.
 

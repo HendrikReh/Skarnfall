@@ -10,7 +10,7 @@ From the checkout on a Mac with a graphical session, run
 just replay-local
 ```
 
-This builds the developer executable, records the first 720 gameplay ticks of the Regular Ochre Flats bot at requested 3× speed and plays the captured input twice. The first playback uses a renderer-free app. The second uses the graphical app with an offscreen camera. The check requires a tower rig in both graphical runs and verifies that the windowless host used none. A hidden window still requires the Mac graphics stack.
+This builds the simulator and the developer executable, records the first 720 gameplay ticks of the Regular Ochre Flats bot at requested 3× speed and plays the captured input twice. The first playback uses the [simulator](../../crates/sim/src/main.rs), which has no renderer. The second uses the graphical app with an offscreen camera. The check requires a tower rig in both graphical runs and verifies that the simulator used none. A hidden window still requires the Mac graphics stack.
 
 The verifier prints its private directory under `target/replays/`. It writes a compact `actions.json`, plus `record.log`, `headless.log` and `play.log`. Every invocation gets a fresh directory. Normal play records nothing. The verifier clears inherited developer variables and isolates the home directory. Neither recording nor playback changes player progress.
 
@@ -31,6 +31,7 @@ The [ordnance fixture](../../tests/fixtures/replays/ordnance.json) starts The Un
 For release acceptance, build once on the [release Mac](../decisions/0004-distribution.md#release-target) and compare the graphical and renderer-free hosts there. Record the revision, local changes, chip, macOS and toolchain versions.
 
 ```sh
+CARGO_TARGET_DIR="$PWD/target" cargo build --release --locked -p skarnfall-sim
 CARGO_TARGET_DIR="$PWD/target" cargo build --release --locked --features developer
 python3 tools/replay.py --suite
 ```
@@ -68,12 +69,12 @@ The comparator rejects incomplete logs and different input tapes before comparin
 
 ## What the recording means
 
-The [recorder](../../src/dev/replay.rs) observes battle messages before their consumers. Placement, upgrade, sale, targeting, wave launch, Skyfire, Overclock and pause operations retain input order. Multiple frames before one tick remain separate batches so deferred world changes take effect between frames. Playback resolves each tower by cell in the receiving world. It uses the same build and run action handlers as play.
+The [recorder](../../crates/core/src/replay.rs) observes battle messages before their consumers. Placement, upgrade, sale, targeting, wave launch, Skyfire, Overclock and pause operations retain input order. Multiple frames before one tick remain separate batches so deferred world changes take effect between frames. Playback resolves each tower by cell in the receiving world. It uses the same build and run action handlers as play.
 
-The [snapshot](../../src/game/snapshot.rs) includes resources, phase, spawn queue, sampled random draws, enemy health and effects, tower cooldowns and aim, missiles, shells and strikes. The [combat projection](../../src/combat/snapshot.rs) replaces transient entity references with cell coordinates and spawn numbers. Presentation, audio, preferences, permanent scores and camera position are excluded. This comparison checks observed fields for the supplied actions. It cannot certify every map, unobserved state or other machines.
+The [snapshot](../../crates/core/src/snapshot.rs) includes resources, phase, spawn queue, sampled random draws, enemy health and effects, tower cooldowns and aim, missiles, shells and strikes. The [combat projection](../../crates/core/src/combat/snapshot.rs) replaces transient entity references with cell coordinates and spawn numbers. Presentation, audio, preferences, permanent scores and camera position are excluded. This comparison checks observed fields for the supplied actions. It cannot certify every map, unobserved state or other machines.
 
 ## Format and limits
 
-The developer feature accepts `SKARN_TRACE=record`, `play` or `headless`. Recording retains input in memory and emits state rows and one final `TRACE_INPUT` record to stdout. Only explicit recording or playback enables this output. Playback consumes a single JSON action file on stdin. The recorder accepts 1–3,600 ticks through `SKARN_TRACE_TICKS` and defaults to 360 when called directly. The Python verifier defaults to 720. A tape may contain at most 4,096 actions and 512 KiB. Invalid configuration exits with code 2. Playback errors and comparison failures exit with code 1.
+The developer feature of the game accepts `SKARN_TRACE=record` or `play`. The simulator takes `skarnfall-sim replay` and needs no setting. Recording retains input in memory and emits state rows and one final `TRACE_INPUT` record to stdout. Only explicit recording or playback enables this output. Playback consumes a single JSON action file on stdin. The recorder accepts 1–3,600 ticks through `SKARN_TRACE_TICKS` and defaults to 360 when called directly. The Python verifier defaults to 720. A tape may contain at most 4,096 actions and 512 KiB. Invalid configuration exits with code 2. Playback errors and comparison failures exit with code 1.
 
 Version 1 identifies the simulation version, permanent map and difficulty IDs, authored map seed and tick count. Batches must be in nondecreasing tick order. Unknown versions, identities and invalid cell coordinates are rejected. Tower types use snake case, such as `minefield`. Bump the format for incompatible encoding changes and the simulation version for changed game rules. Keep this diagnostic format separate from saves and future resumable checkpoints.

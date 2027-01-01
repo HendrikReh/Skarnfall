@@ -5,7 +5,7 @@ pub use storage::{Storage, persist};
 
 use bevy::prelude::*;
 
-use crate::data::{Difficulty, MAPS};
+use skarnfall_core::data::{Difficulty, MAPS};
 
 const LEVELS: usize = Difficulty::ALL.len();
 

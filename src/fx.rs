@@ -10,42 +10,18 @@ use bevy::{
     prelude::*,
 };
 use rand::Rng;
+use skarnfall_core::{
+    cues::{Effect, Glow, Origin},
+    field::smooth,
+    run::Level,
+};
 
-use crate::{data::BugKind, game::Level, land::Relief};
+use crate::{land::Relief, rig::Rig, world::CameraRig};
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Glow {
-    Cyan,
-    Amber,
-    Violet,
-    Rose,
-    Green,
-    Sulphur,
-    Fire,
-    Tracer,
-    Arc,
-    Lance,
-    Frost,
-    Shell,
-    Smoke,
-    Dust,
-}
-
-impl Glow {
-    pub fn of(k: BugKind) -> Self {
-        match k {
-            BugKind::Nib => Self::Cyan,
-            BugKind::Drudge | BugKind::Brooder => Self::Amber,
-            BugKind::Veil => Self::Violet,
-            BugKind::Chorister | BugKind::Cathedral => Self::Rose,
-            BugKind::Bulwark => Self::Green,
-            BugKind::Sexton => Self::Sulphur,
-        }
-    }
-    const ALL: [Self; 14] = [
-        Self::Cyan, Self::Amber, Self::Violet, Self::Rose, Self::Green, Self::Sulphur, Self::Fire, Self::Tracer, Self::Arc, Self::Lance, Self::Frost, Self::Shell, Self::Smoke, Self::Dust,
-    ];
-}
+/// In the order of the enum, which numbers the materials.
+const GLOWS: [Glow; 14] = [
+    Glow::Cyan, Glow::Amber, Glow::Violet, Glow::Rose, Glow::Green, Glow::Sulphur, Glow::Fire, Glow::Tracer, Glow::Arc, Glow::Lance, Glow::Frost, Glow::Shell, Glow::Smoke, Glow::Dust,
+];
 
 #[derive(Resource)]
 pub struct FxAssets {
@@ -77,7 +53,7 @@ pub fn load_fx(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mat
     };
     let mut solid = vec![];
     let mut rings = vec![];
-    for g in Glow::ALL {
+    for g in GLOWS {
         let (r, gr, b) = glow(g);
         solid.push(mats.add(match g {
             Glow::Shell => StandardMaterial { base_color: Color::srgb(0.13, 0.11, 0.14), perceptual_roughness: 0.6, ..default() },
@@ -313,6 +289,76 @@ impl Fx<'_, '_> {
     }
 }
 
+/// Where models have their barrels.
+#[derive(SystemParam)]
+pub struct Muzzles<'w, 's> {
+    rigs: Query<'w, 's, &'static Rig>,
+    globals: Query<'w, 's, &'static GlobalTransform>,
+}
+
+impl Muzzles<'_, '_> {
+    fn find(&self, o: Origin) -> Vec3 {
+        let (tower, barrel, rest) = match o {
+            Origin::Point(p) => return p,
+            Origin::Muzzle { tower, barrel, rest } => (tower, barrel, rest),
+        };
+        let muzzles = self.rigs.get(tower).map_or(&[][..], |r| &r.muzzles);
+        muzzles.get(barrel % muzzles.len().max(1)).and_then(|e| self.globals.get(*e).ok()).map_or(rest, |g| g.translation())
+    }
+}
+
+/// Shows what the rules asked for. Runs after the orders of a frame and at the end of every tick, so that
+/// nothing is asked for twice.
+pub fn play_effects(time: Res<Time>, muzzles: Muzzles, mut asked: ResMut<Messages<Effect>>, mut rig: ResMut<CameraRig>, mut fx: Fx) {
+    if asked.is_empty() {
+        return;
+    }
+    let dt = time.delta_secs();
+    let mut rng = rand::rng();
+    for e in asked.drain() {
+        match e {
+            Effect::Burst { at, glow, count, speed } => fx.burst(at, glow, count, speed),
+            Effect::Smoke { at, count, size, glow } => fx.smoke(at, count, size, glow),
+            Effect::Spout { at, count, power } => fx.spout(at, count, power),
+            Effect::Shock { at, radius, glow } => fx.shock(at, radius, glow),
+            Effect::Blast { at, radius } => fx.blast(at, radius),
+            Effect::Stain { at, radius } => fx.stain(at, radius),
+            Effect::Beam { from, to, width, life, glow } => fx.beam(muzzles.find(from), to, width, life, glow),
+            Effect::Rifle { from, to } => {
+                let a = muzzles.find(from);
+                let b = to + Vec3::new(rng.random_range(-0.2..0.2), rng.random_range(-0.15..0.15), rng.random_range(-0.2..0.2));
+                fx.beam(a, b, 0.035, 0.07, Glow::Tracer);
+                fx.ball(a, 0.07, 0.05, Glow::Tracer);
+            }
+            Effect::Lightning { from, to } => fx.lightning(muzzles.find(from), to),
+            Effect::Frost { from, to } => {
+                let a = muzzles.find(from);
+                let dir = (to - a).normalize_or_zero();
+                for _ in 0..2 {
+                    let v = dir * rng.random_range(9.0..13.0) + Vec3::new(rng.random_range(-1.3..1.3), rng.random_range(-0.7..0.9), rng.random_range(-1.3..1.3));
+                    fx.particle(a, v, Glow::Frost, rng.random_range(0.4..0.7), (0.14, 0.85), 0.0);
+                }
+            }
+            Effect::Ball { at, radius, life, glow } => fx.ball(muzzles.find(at), radius, life, glow),
+            Effect::Light { at, color, power, life } => fx.light(muzzles.find(at), color, power, life),
+            Effect::Scuff { at } => {
+                if rng.random_bool((dt as f64 * 2.5).min(1.0)) {
+                    let q = at + Vec3::new(rng.random_range(-0.4..0.4), 0.25, rng.random_range(-0.4..0.4));
+                    fx.particle(q, Vec3::Y * 0.8, Glow::Dust, 0.7, (0.14, 0.45), 0.0);
+                }
+            }
+            Effect::Trail { at, vel } => {
+                if rng.random_bool((dt as f64 * 55.0).min(1.0)) {
+                    // One step back, where the missile is still being drawn.
+                    fx.particle(at - vel * dt, -vel * 0.05, Glow::Smoke, 0.5, (0.10, 0.34), 0.0);
+                }
+            }
+            Effect::Shake { by, limit } => rig.shake = (rig.shake + by).min(limit),
+            Effect::Tremor(strength) => rig.shake = rig.shake.max(strength),
+        }
+    }
+}
+
 pub fn animate_fx(
     time: Res<Time>,
     relief: Res<Relief>,
@@ -371,5 +417,8 @@ pub fn animate_fx(
 }
 
 fn smoothstep_tail(k: f32) -> f32 {
-    crate::world::smooth(0.7, 1.0, k)
+    smooth(0.7, 1.0, k)
 }
+
+#[cfg(test)]
+mod tests;

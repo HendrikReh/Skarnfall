@@ -1,0 +1,27 @@
+[package]
+name = "skarnfall-core"
+description = "Skarnfall's rules: maps, waves, creatures, towers and the fixed simulation tick"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# Comparable state after each tick, and tapes of player actions. Not part of the packaged game.
+replay = ["dep:serde", "dep:serde_json"]
+
+[dependencies]
+# The ECS, schedules, time and maths. No assets, windows, rendering or audio.
+bevy = { version = "0.20.1", default-features = false, features = ["std", "bevy_color"] }
+# Seeded sequences only. Without a thread generator no rule can draw from an unseeded one.
+rand = { version = "0.9", default-features = false, features = ["std", "std_rng", "small_rng"] }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+rand = { version = "0.9", features = ["thread_rng"] }
+serde = { workspace = true }
+serde_json = { workspace = true }

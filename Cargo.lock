@@ -5050,6 +5050,26 @@ dependencies = [
  "rodio",
  "serde",
  "serde_json",
+ "skarnfall-core",
+]
+
+[[package]]
+name = "skarnfall-core"
+version = "0.4.0"
+dependencies = [
+ "bevy",
+ "proptest",
+ "rand 0.9.5",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "skarnfall-sim"
+version = "0.4.0"
+dependencies = [
+ "bevy",
+ "skarnfall-core",
 ]
 
 [[package]]

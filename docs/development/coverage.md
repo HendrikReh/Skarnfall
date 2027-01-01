@@ -12,7 +12,7 @@ PROPTEST_CASES=0 just properties-local
 
 Each property normally generates 48 cases with a fixed seed. The second command explores a different sequence. The last runs only persisted examples. Use a numeric seed and keep the same lockfile when reproducing a run. Changes to a strategy can change how a seed maps to an example.
 
-The [gameplay tests](../../src/properties.rs) exercise purchases, refunds, entity ownership across frames, selection, damage credit, wave rewards, endless waves and generated terrain around authored routes. The [storage tests](../../src/save/storage/properties.rs) check independent bests, settings and profile round trips, version handling and rejection without partial application. Random-map generation is outside this baseline.
+The [gameplay tests](../../crates/core/src/properties.rs) exercise purchases, refunds, entity ownership across frames, damage credit, wave rewards, endless waves and generated terrain around authored routes. The game has its own check of the [selection](../../src/properties.rs). The [storage tests](../../src/save/storage/properties.rs) check independent bests, settings and profile round trips, version handling and rejection without partial application. Random-map generation is outside this baseline.
 
 Proptest simplifies a failure by deleting actions and reducing values. It records the seed and minimized input under `tests/fixtures/properties/` in a file corresponding to the Rust module. Keep the seed with the fix. For a CI failure, copy the reported seed line into the indicated fixture and reproduce it locally. Keep a direct regression test for behaviour that must survive changes to the generation strategy.
 
@@ -26,11 +26,13 @@ Use the LLVM tools that match the compiler. With rustup, run `rustup component a
 just coverage-local
 ```
 
-The [reporter](../../tools/line_coverage.py) builds the Skarnfall test binary with the developer feature under the unoptimized coverage profile. Only the game crate receives compiler instrumentation. Each run uses a fresh raw profile and waits for all tests to pass before writing `target/coverage-report/summary.md` and `target/coverage-report/lines.lcov`. The latter contains repository-relative paths and line hit counts. CI writes the table to the checks summary. Neither report is a frame-time benchmark.
+The [reporter](../../tools/line_coverage.py) builds the test binaries of all three packages with the developer feature under the unoptimized coverage profile. Only these packages receive compiler instrumentation. Each run uses fresh raw profiles, merges them and waits for all tests to pass before writing `target/coverage-report/summary.md` and `target/coverage-report/lines.lcov`. The latter contains repository-relative paths and line hit counts. CI writes the table to the checks summary. Neither report is a frame-time benchmark.
 
 Counts use individual LLVM line entries. A line counts once if any execution reached it. The total divides all covered lines by all measured lines. This measure cannot show which branches ran or whether assertions checked every outcome. The reporter skips dependency expansions, test modules and standalone test functions. Keep test attributes and closing braces of top-level items on their own lines. Register new application files and separate test files in the reporter. Missing mapped files or renamed section boundaries fail the check.
 
-Most groups follow source files. The two action consumers are counted together. The rest of `game.rs` includes level loading and keyboard shortcuts. The scene group includes the drawing and camera sections of `world.rs` from `build_level` and the texture and mesh sections of `land.rs` from `cells`. Combat includes creature animation and health bars. Developer tools include the replay host and state projections. Graphical bot runs outside the test binary contribute no lines.
+Most groups follow source files. The action consumers of core and the game are counted together. Combat covers the rules in core. The models, poses and health bars that the game adds belong to the scene group, as do terrain and camera. Developer tools include the simulator, recorder and state projections. A line in core counts when a test of core or of the game reached it. Graphical bot runs outside the test binary contribute no lines.
+
+The sections below describe measurements from before the workspace split. They used other files and groups, so compare only within them.
 
 ## Initial measurement
 
@@ -63,9 +65,9 @@ All 87 tests passed in the developer coverage build after adding 12 renderer-fre
 | `bugs.rs` | 168 | 310 | 357 |
 | **Combat and creatures** | **591 (66.0%)** | **792 (88.5%)** | **895** |
 
-The [weapon encounters](../../src/combat/encounters.rs) check Arc jump order, damage falloff and chain limits, Lance penetration, per-shot armour, aim selection and splash damage when a Sexton dives. A mine can still hit a buried Sexton while wire and lightning cannot.
+The [weapon encounters](../../crates/core/src/combat/encounters.rs) check Arc jump order, damage falloff and chain limits, Lance penetration, per-shot armour, aim selection and splash damage when a Sexton dives. A mine can still hit a buried Sexton while wire and lightning cannot.
 
-The [creature encounters](../../src/bugs/encounters.rs) check Sexton exposure and joint positions, Chorister healing, Cathedral summons, death and health bar cleanup. The Brooder scenario uses the game's fixed schedule. Two lethal hits pay one bounty. Five Nibs keep the wave alive until the tick after the last kill. A Brooder reaching the Beacon yields no bounty or offspring.
+The [creature encounters](../../crates/core/src/bugs/encounters.rs) check Sexton exposure, Chorister healing, Cathedral summons and death. The game checks [joint positions and health bars](../../src/bugs/encounters.rs). The Brooder scenario uses the game's fixed schedule. Two lethal hits pay one bounty. Five Nibs keep the wave alive until the tick after the last kill. A Brooder reaching the Beacon yields no bounty or offspring.
 
 A disposable copy with five deliberate rule changes produced six expected failures. Removing the Arc tie-break changed the first jump because the test inserts enemies in reverse spawn order. The other changes let a ground Lance hit a flyer, let a Chorister heal the Cathedral, reduced the Brooder brood to four and kept a buried Sexton exposed. Both the aim and mine tests caught the Sexton change.
 

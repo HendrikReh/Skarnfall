@@ -8,7 +8,7 @@ Skarnfall plays offline on Apple silicon Macs. The game has no account, telemetr
 
 **Development.** Run the capture tools with trusted environment settings in a dedicated checkout. Leave `SKARN_SAVE` unset for ordinary bot runs. With `SKARN_SAVE=1`, captures use a separate `target/skarnfall-profile` under the working directory. Use a private scratch directory. The Mac package excludes the developer feature. Keep temporary screenshots and local databases private. Review dependency and asset changes before release.
 
-**Replay evidence.** Only a developer build accepts a replay. Playback reads at most 512 KiB plus one overflow byte from standard input. Actions refer to local cells and enumerated content. No tape provides a filename or command to execute. Traces can reveal a player's strategy. Record or share them deliberately. Keep raw logs private until reviewed.
+**Replay evidence.** Only a developer build of the game and the separate simulator accept a replay. Neither is part of the Mac package. Playback reads at most 512 KiB plus one overflow byte from standard input. Actions refer to local cells and enumerated content. No tape provides a filename or command to execute. Traces can reveal a player's strategy. Record or share them deliberately. Keep raw logs private until reviewed.
 
 **Release checks.** CI runs a RustSec audit against Cargo.lock and verifies the reviewed [asset manifest](tools/assets.sha256). Packaging remaps local Rust source paths and scans the executable and bundle resources. The [release checks](docs/operations/releases.md) inspect archive contents and flag missing dependency notices. Review the actual artifacts before sharing them. These checks cover known patterns and cannot detect every form of private information.
 

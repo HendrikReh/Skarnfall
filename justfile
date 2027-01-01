@@ -16,10 +16,10 @@ run:
     cargo run --release --locked
 
 check-local:
-    cargo check --release --locked --all-targets
+    cargo check --workspace --release --locked --all-targets
 
 test-local:
-    cargo test --release --locked
+    cargo test --workspace --release --locked
 
 headroom-local:
     cargo test --release --locked --no-default-features audio::headroom -- --nocapture
@@ -27,14 +27,22 @@ headroom-local:
 test-player:
     cargo test --release --locked --no-default-features
 
+# Each package alone, so that none of them leans on what another one switches on.
+test-packages:
+    cargo test --release --locked -p skarnfall-core
+    cargo test --release --locked -p skarnfall-sim
+    cargo test --release --locked -p skarnfall
+    cargo build --release --locked -p skarnfall-core
+    python3 tools/check_packages.py
+
 properties-local:
-    cargo test --release --locked properties::
+    cargo test --workspace --release --locked properties::
 
 coverage-local:
     python3 tools/line_coverage.py
 
 clippy-local:
-    cargo clippy --release --locked --all-targets -- -D warnings
+    cargo clippy --workspace --release --locked --all-targets -- -D warnings
 
 alias check := check-local
 alias test := test-local
@@ -58,12 +66,13 @@ validate:
     python3 tools/check_assets.py
     python3 tools/test_release.py
     python3 tools/test_line_coverage.py
-    rustfmt --edition 2024 --check src/audio/headroom.rs src/ui/accessibility.rs src/ui/settings.rs src/bugs/encounters.rs src/combat/encounters.rs src/properties.rs src/game/regression.rs src/game/regression/transitions.rs src/game/harness.rs src/game/snapshot.rs src/combat/aiming.rs src/combat/snapshot.rs src/save/storage.rs src/garrison.rs src/motion.rs src/motion/tests.rs src/dev/settings.rs src/dev/replay.rs
+    python3 tools/test_check_packages.py
+    rustfmt --edition 2024 --check crates/core/src/bugs/encounters.rs crates/core/src/combat/aiming.rs crates/core/src/combat/encounters.rs crates/core/src/combat/snapshot.rs crates/core/src/cues.rs crates/core/src/garrison.rs crates/core/src/properties.rs crates/core/src/regression.rs crates/core/src/regression/trace.rs crates/core/src/replay.rs crates/core/src/replay/tests.rs crates/core/src/snapshot.rs crates/sim/src/main.rs src/audio/headroom.rs src/ui/accessibility.rs src/ui/settings.rs src/bugs/encounters.rs src/combat/tests.rs src/fx/tests.rs src/guide.rs src/properties.rs src/game/harness.rs src/game/regression.rs src/game/regression/attached.rs src/game/regression/transitions.rs src/save/storage.rs src/garrison.rs src/motion.rs src/motion/tests.rs src/dev/settings.rs src/dev/replay.rs
 
 check-player:
     cargo clippy --release --locked --no-default-features --all-targets -- -D warnings
 
-verify: validate clippy-local check-player test-local
+verify: validate clippy-local check-player test-local test-packages
 
 mac-frames:
     python3 tools/mac_frames.py
@@ -81,12 +90,13 @@ review-mix $log $start="0" $seconds="30": test-mix
     {{mix_python}} tools/mix_audio.py "$log" assets/audio "$CARGO_TARGET_DIR/audio-review/comparison.wav" "$start" "$seconds" --compare
 
 replay-local:
+    cargo build --release --locked -p skarnfall-sim
     cargo build --release --locked --features developer
-    python3 tools/replay.py --bin "$CARGO_TARGET_DIR/release/skarnfall"
+    python3 tools/replay.py --bin "$CARGO_TARGET_DIR/release/skarnfall" --sim "$CARGO_TARGET_DIR/release/skarnfall-sim"
 
 trace-local:
     mkdir -p "$CARGO_TARGET_DIR"
-    SKARN_PRINT_TRACE=1 cargo test --release --locked scripted_wave_agrees_at_every_tick -- --nocapture > "$CARGO_TARGET_DIR/trace-test.log"
+    SKARN_PRINT_TRACE=1 cargo test --release --locked -p skarnfall-core scripted_wave_agrees_at_every_tick -- --nocapture > "$CARGO_TARGET_DIR/trace-test.log"
     grep '^tick ' "$CARGO_TARGET_DIR/trace-test.log" > "$CARGO_TARGET_DIR/encounter.txt"
     test "$(grep -c '^tick ' "$CARGO_TARGET_DIR/encounter.txt")" -eq 360
 

@@ -1,0 +1,13 @@
+[package]
+name = "skarnfall-sim"
+description = "Runs Skarnfall battles without a window, models or sound"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+skarnfall-core = { workspace = true, features = ["replay"] }
+bevy = { version = "0.20.1", default-features = false, features = ["std"] }

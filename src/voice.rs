@@ -2,25 +2,9 @@
 
 use bevy::{audio::Volume, prelude::*};
 
-use crate::{audio::Duck, data::LINES, game::Run, save::Save};
+use skarnfall_core::{cues::Say, data::LINES, run::Run};
 
-/// Asks for a line from `LINES`. It cuts off the one before, so voices never pile up.
-#[derive(Message, Clone, PartialEq, Debug)]
-pub struct Say {
-    pub line: String,
-    /// Seconds until the voice starts. The words are on screen at once.
-    after: f32,
-}
-
-impl Say {
-    pub fn soon(line: impl Into<String>) -> Self {
-        Self { line: line.into(), after: 0.8 }
-    }
-    /// The siren in the horn is loud for almost three and a half seconds.
-    pub fn after_horn(line: impl Into<String>) -> Self {
-        Self { line: line.into(), after: 2.8 }
-    }
-}
+use crate::{audio::Duck, save::Save};
 
 /// What is being announced. All times are real ones: at triple speed nobody talks faster.
 #[derive(Resource, Default)]
@@ -107,7 +91,7 @@ mod tests {
     use bevy::{asset::AssetPlugin, audio::{Decodable, Source}, time::TimeUpdateStrategy};
 
     use super::*;
-    use crate::{data::*, game::Phase};
+    use skarnfall_core::{data::*, run::Phase};
 
     /// Every line the map can ask for, the authored waves first and then many endless ones.
     fn heralds(map: usize) -> Vec<Option<String>> {

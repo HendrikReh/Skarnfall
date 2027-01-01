@@ -85,7 +85,13 @@ def compare(left, right, *, graphical_reference=False):
 def run(args, folder, mode, tape=b""):
     path = folder / f"{mode}.log"
     env = {k: v for k, v in os.environ.items() if not k.startswith("SKARN_")}
-    env.update(SKARN_TRACE=mode, HOME=str(folder))
+    command = [args.bin.resolve()]
+    if mode == "headless":
+        # The simulation package follows the same tape without a renderer.
+        command = [args.sim.resolve(), "replay"]
+    else:
+        env["SKARN_TRACE"] = mode
+    env["HOME"] = str(folder)
     if mode == "record":
         env["SKARN_TRACE_TICKS"] = str(args.ticks)
         if not args.interactive:
@@ -93,7 +99,7 @@ def run(args, folder, mode, tape=b""):
     print(f"Running {mode}", flush=True)
     with path.open("xb") as stream:
         subprocess.run(
-            [args.bin.resolve()], cwd=folder, env=env, input=tape,
+            command, cwd=folder, env=env, input=tape,
             stdout=stream, check=True, timeout=600,
         )
     recorded, seen = read_trace(path)
@@ -150,7 +156,8 @@ if __name__ == "__main__":
     source.add_argument("--interactive", action="store_true", help="record a visible game")
     source.add_argument("--bot", default="0:1:3", help="map:difficulty:speed")
     parser.add_argument("--ticks", type=int, default=720)
-    parser.add_argument("--bin", type=Path, default=ROOT / "target/release/skarnfall")
+    parser.add_argument("--bin", type=Path, default=ROOT / "target/release/skarnfall", help="the game, with developer tools")
+    parser.add_argument("--sim", type=Path, default=ROOT / "target/release/skarnfall-sim", help="the simulation without a renderer")
     try:
         verify(parser.parse_args())
     except (OSError, ValueError, subprocess.SubprocessError) as error:

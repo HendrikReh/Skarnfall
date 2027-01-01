@@ -68,13 +68,19 @@ jobs:
           python3 tools/check_assets.py
           python3 tools/test_release.py
           python3 tools/test_line_coverage.py
-          rustfmt --edition 2024 --check src/audio/headroom.rs src/ui/accessibility.rs src/ui/settings.rs src/bugs/encounters.rs src/combat/encounters.rs src/properties.rs src/game/regression.rs src/game/regression/transitions.rs src/game/harness.rs src/game/snapshot.rs src/combat/aiming.rs src/combat/snapshot.rs src/save/storage.rs src/garrison.rs src/motion.rs src/motion/tests.rs src/dev/settings.rs src/dev/replay.rs
+          python3 tools/test_check_packages.py
+          rustfmt --edition 2024 --check crates/core/src/bugs/encounters.rs crates/core/src/combat/aiming.rs crates/core/src/combat/encounters.rs crates/core/src/combat/snapshot.rs crates/core/src/cues.rs crates/core/src/garrison.rs crates/core/src/properties.rs crates/core/src/regression.rs crates/core/src/regression/trace.rs crates/core/src/replay.rs crates/core/src/replay/tests.rs crates/core/src/snapshot.rs crates/sim/src/main.rs src/audio/headroom.rs src/ui/accessibility.rs src/ui/settings.rs src/bugs/encounters.rs src/combat/tests.rs src/fx/tests.rs src/guide.rs src/properties.rs src/game/harness.rs src/game/regression.rs src/game/regression/attached.rs src/game/regression/transitions.rs src/save/storage.rs src/garrison.rs src/motion.rs src/motion/tests.rs src/dev/settings.rs src/dev/replay.rs
       - name: Lint locked release targets
-        run: cargo clippy --locked --release --all-targets -- -D warnings
+        run: cargo clippy --workspace --locked --release --all-targets -- -D warnings
       - name: Lint player-only targets
         run: cargo clippy --locked --release --no-default-features --all-targets -- -D warnings
       - name: Run regression, content and migration tests
-        run: cargo test --locked --release
+        run: cargo test --workspace --locked --release
+      - name: Test each package alone and keep the renderer out of the rules
+        run: |
+          cargo test --locked --release -p skarnfall-core
+          cargo test --locked --release -p skarnfall-sim
+          python3 tools/check_packages.py
       - name: Check reviewed source archive
         run: python3 tools/release.py source
       - name: Rehearse Apple silicon packaging on manual runs

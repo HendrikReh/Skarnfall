@@ -1,7 +1,7 @@
 //! Test harness, off unless asked for by environment variable. It draws into an image instead of a
 //! window, because macOS does not draw windows that something else covers.
 //!
-//!   SKARN_TRACE=record|play|headless   export a battle prefix or replay JSON from stdin
+//!   SKARN_TRACE=record|play         export a battle prefix or replay JSON from stdin
 //!   SKARN_TRACE_TICKS=360           number of ticks to record (1..3600)
 //!   SKARN_BOT=map:difficulty:speed   play a map automatically and print the result (0..2 : 0..2 : 1..12)
 //!   SKARN_SHOTS=3,10,25              save the picture to shots/ at these real seconds, then quit
@@ -28,14 +28,20 @@ use bevy::{
     window::{PresentMode, PrimaryWindow},
 };
 
+use skarnfall_core::{
+    bugs::Bug,
+    combat::Tower,
+    data::*,
+    field::Field,
+    garrison::{PLAN, best_cell},
+    run::{Action, Phase, Run},
+};
+
 use crate::{
     build::Selection,
-    combat::Tower,
-    garrison::{PLAN, best_cell},
-    data::*,
-    game::{Action, LoadLevel, Phase, Run},
+    game::LoadLevel,
     save::Save,
-    world::{CameraRig, Field, MainCamera},
+    world::{CameraRig, MainCamera},
 };
 
 #[derive(Resource, Default)]
@@ -164,7 +170,7 @@ pub fn bot(
     mut run: ResMut<Run>,
     field: Res<Field>,
     towers: Query<(Entity, &Tower)>,
-    bugs: Query<(&crate::bugs::Bug, &Transform)>,
+    bugs: Query<(&Bug, &Transform)>,
     mut save: ResMut<Save>,
     mut load: MessageWriter<LoadLevel>,
     mut out: MessageWriter<Action>,

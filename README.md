@@ -71,11 +71,13 @@ Read the [engineering guide](docs/README.md), [contribution workflow](CONTRIBUTI
 
 | Path | What |
 | --- | --- |
-| `src/data.rs` | Every tower, creature, map, wave, announcement and joke. Waves are written like `nib*12@0.5+3/1`: 12 nibs, 0.5 s apart, after 3 s, on the second road (roads count from 0) |
-| `src/combat.rs`, `src/bugs.rs` | Weapons and creatures |
+| `crates/core/src/data.rs` | Every tower, creature, map, wave, announcement and joke. Waves are written like `nib*12@0.5+3/1`: 12 nibs, 0.5 s apart, after 3 s, on the second road (roads count from 0) |
+| `crates/core/` | The rules: orders, waves, roads, weapons, creatures and the fixed tick. It knows no window, model or sound |
+| `crates/sim/` | Follows a recorded battle without a window |
+| `src/combat.rs`, `src/bugs.rs` | How towers, weapons and creatures look and move |
 | `src/motion.rs` | Draws what combat moves evenly at any refresh rate |
 | `src/land.rs` | Hills, cliffs, table mountains, basins and what drifts through the air |
-| `src/world.rs` | Roads, scenery, light, camera |
+| `src/world.rs` | Terrain, scenery, light, camera |
 | `src/audio.rs`, `src/voice.rs` | Sounds and music, and the announcer |
 | `src/ui.rs` | Menu and controls on screen |
 | `src/garrison.rs`, `src/dev.rs` | Menu garrison, test bot, screenshots and films |
@@ -97,7 +99,7 @@ Blender -b --factory-startup -P tools/build_audio.py -- assets/audio
 
 Add names to rebuild only some of them, for example `-- assets/models sexton tower_mines`.
 
-The announcer’s words are in `LINES` in `src/data.rs`, because the game also shows them on screen. After changing them, record
+The announcer’s words are in `LINES` in `crates/core/src/data.rs`, because the game also shows them on screen. After changing them, record
 them again with a Python that has Kokoro. What else it needs is at the top of the script:
 
 ```bash
@@ -107,7 +109,7 @@ python tools/build_voice.py <model folder> assets/audio/voice
 ## Test
 
 ```bash
-cargo test --locked --release
+cargo test --workspace --locked --release
 ```
 
 The tests cover the rules, the save file, the announcer’s recordings and the numbers in the player’s guide, so a changed

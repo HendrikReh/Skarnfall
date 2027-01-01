@@ -3,7 +3,7 @@
     <python with kokoro> tools/build_voice.py <model folder> assets/audio/voice
     <python with kokoro> tools/build_voice.py <model folder> assets/audio/voice cathedral last_3    (only these lines)
 
-The words are in LINES in src/data.rs, because the game shows them too. Three voices say every sentence together, and a
+The words are in LINES in crates/core/src/data.rs, because the game shows them too. Three voices say every sentence together, and a
 fourth under them has no melody left. The model folder holds config.json, kokoro-v1_0.pth and, in voices/, af_heart.pt and
 bf_emma.pt from https://huggingface.co/hexgrad/Kokoro-82M (Apache 2.0). It needs Python 3.12 with the packages kokoro and
 soundfile, the language package en_core_web_sm for spaCy, and ffmpeg. The game needs none of this, only the recordings.
@@ -38,7 +38,7 @@ HALL = ("aresample=48000,highpass=f=90,lowpass=f=11000,equalizer=f=3000:t=o:w=1.
 
 
 def lines():
-    source = (Path(__file__).resolve().parents[1] / "src/data.rs").read_text()
+    source = (Path(__file__).resolve().parents[1] / "crates/core/src/data.rs").read_text()
     table = source.split("pub const LINES", 1)[1].split("];", 1)[0]
     return dict(re.findall(r'^    \("(\w+)", "(.*)"\),$', table, re.M))
 

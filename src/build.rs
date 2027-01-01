@@ -1,17 +1,18 @@
-//! Placing, selecting, upgrading and selling towers, plus aiming the strike.
+//! What is selected, what the pointer is over, and how both are shown. The rules carry out the orders.
+
+use std::f32::consts::FRAC_PI_2;
 
 use bevy::{camera::visibility::NoFrustumCulling, light::NotShadowCaster, prelude::*, window::PrimaryWindow};
 
-use crate::{
-    audio::{Sfx, Sound},
-    combat::{FLAT, STRIKE_RADIUS, Tower},
+use skarnfall_core::{
+    combat::{STRIKE_RADIUS, Tower},
+    cues::{Done, Sfx, Sound},
     data::*,
-    fx::{Fx, Glow},
-    game::{Action, Level, Models, Run},
-    land::Relief,
-    ui::PointerOverUi,
-    world::{Field, MainCamera},
+    field::Field,
+    run::{Action, Level, Run},
 };
+
+use crate::{game::Models, land::Relief, ui::PointerOverUi, world::MainCamera};
 
 #[derive(Resource, Clone, Copy, PartialEq, Debug, Default)]
 pub enum Selection {
@@ -94,111 +95,43 @@ pub fn click_world(mouse: Res<ButtonInput<MouseButton>>, run: Res<Run>, hover: R
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn build_actions(
-    mut actions: MessageReader<Action>,
-    keys: Res<ButtonInput<KeyCode>>,
-    mut commands: Commands,
-    models: Res<Models>,
-    mut run: ResMut<Run>,
-    mut field: ResMut<Field>,
-    mut selection: ResMut<Selection>,
-    mut towers: Query<&mut Tower>,
-    mut sfx: MessageWriter<Sfx>,
-    mut fx: Fx,
-) {
+/// Orders that only change what is selected. Runs before the rules carry out the others.
+pub fn pick(mut actions: MessageReader<Action>, run: Res<Run>, mut selection: ResMut<Selection>, mut sfx: MessageWriter<Sfx>) {
     for a in actions.read() {
         if run.over() || (run.paused && *a != Action::Cancel) {
             continue;
         }
-        // A sale removes the cell immediately. ECS despawning is deferred, so later
-        // messages can still see the old entity, even if its cell was reused.
-        if let Action::Sell(e) | Action::Upgrade(e) | Action::CycleTarget(e) = *a
-            && !towers.get(e).is_ok_and(|t| field.towers.get(&t.cell) == Some(&e))
-        {
+        let (ready, wanted) = match *a {
+            Action::Cancel => {
+                *selection = Selection::None;
+                continue;
+            }
+            Action::Pick(k) if !run.demo => (run.ore >= k.def().cost[0], Selection::Placing(k)),
+            Action::ArmStrike if !run.demo => (run.strike_cd <= 0.0, Selection::Strike),
+            _ => continue,
+        };
+        if !ready {
+            sfx.write(Sfx::ui(Sound::Deny));
             continue;
         }
-        match *a {
-            Action::Pick(k) if !run.demo && !run.paused => {
-                if run.ore < k.def().cost[0] {
-                    sfx.write(Sfx::ui(Sound::Deny));
-                } else {
-                    *selection = if *selection == Selection::Placing(k) { Selection::None } else { Selection::Placing(k) };
-                    sfx.write(Sfx::ui(Sound::Click));
-                }
+        *selection = if *selection == wanted { Selection::None } else { wanted };
+        sfx.write(Sfx::ui(Sound::Click));
+    }
+}
+
+/// Lets go of the selection once its order has been carried out.
+pub fn settle(mut done: MessageReader<Done>, keys: Res<ButtonInput<KeyCode>>, run: Res<Run>, mut selection: ResMut<Selection>) {
+    for Done(a) in done.read() {
+        let finished = match *a {
+            Action::Place(k, _) => {
+                let again = keys.pressed(KeyCode::ShiftLeft) && run.ore >= k.def().cost[0];
+                !again && matches!(*selection, Selection::Placing(_))
             }
-            Action::ArmStrike if !run.demo && !run.paused => {
-                if run.strike_cd > 0.0 {
-                    sfx.write(Sfx::ui(Sound::Deny));
-                } else {
-                    *selection = if *selection == Selection::Strike { Selection::None } else { Selection::Strike };
-                    sfx.write(Sfx::ui(Sound::Click));
-                }
-            }
-            Action::Cancel => *selection = Selection::None,
-            Action::Place(k, c) => {
-                let cost = k.def().cost[0];
-                if !field.can_place(k, c) || run.ore < cost {
-                    sfx.write(Sfx::ui(Sound::Deny));
-                    continue;
-                }
-                run.ore -= cost;
-                let p = field.spot(k, c);
-                for e in field.decor.remove(&c).unwrap_or_default() {
-                    commands.entity(e).despawn();
-                }
-                let e = commands.spawn((Level, Tower::new(k, c), models.scene(k.def().model), Transform::from_translation(p).with_rotation(field.facing(k, c)).with_scale(Vec3::splat(0.2)))).id();
-                field.towers.insert(c, e);
-                fx.smoke(p + Vec3::Y * 0.15, 7, 0.55, Glow::Dust);
-                fx.shock(p, 1.7, Glow::Fire);
-                if !run.demo {
-                    sfx.write(Sfx::at(Sound::Build, p));
-                }
-                let again = keys.pressed(KeyCode::ShiftLeft) && run.ore >= cost;
-                if !again && matches!(*selection, Selection::Placing(_)) {
-                    *selection = Selection::None;
-                }
-            }
-            Action::Upgrade(e) => {
-                let Ok(mut t) = towers.get_mut(e) else { continue };
-                match t.upgrade_cost() {
-                    Some(cost) if run.ore >= cost => {
-                        run.ore -= cost;
-                        t.spent += cost;
-                        t.level += 1;
-                        t.born = 0.12;
-                        let p = field.spot(t.kind, t.cell);
-                        fx.shock(p, 2.0, Glow::Green);
-                        fx.burst(p + Vec3::Y, Glow::Tracer, 14, 5.0);
-                        if !run.demo {
-                            sfx.write(Sfx::at(Sound::Upgrade, p));
-                        }
-                    }
-                    _ => {
-                        sfx.write(Sfx::ui(Sound::Deny));
-                    }
-                }
-            }
-            Action::Sell(e) => {
-                let Ok(t) = towers.get(e) else { continue };
-                run.ore += t.refund();
-                field.towers.remove(&t.cell);
-                let p = field.spot(t.kind, t.cell);
-                fx.smoke(p + Vec3::Y * 0.3, 9, 0.6, Glow::Dust);
-                fx.burst(p + Vec3::Y * 0.5, Glow::Shell, 8, 4.0);
-                sfx.write(Sfx::at(Sound::Sell, p));
-                commands.entity(e).despawn();
-                *selection = Selection::None;
-            }
-            Action::CycleTarget(e) => {
-                if let Ok(mut t) = towers.get_mut(e)
-                    && t.kind.aims()
-                {
-                    t.aim = t.aim.next();
-                    sfx.write(Sfx::ui(Sound::Click));
-                }
-            }
-            _ => {}
+            Action::Sell(_) | Action::Strike(_) => true,
+            _ => false,
+        };
+        if finished {
+            *selection = Selection::None;
         }
     }
 }
@@ -318,5 +251,5 @@ pub fn draw_selection(
 }
 
 fn flat(p: Vec3, y: f32) -> Isometry3d {
-    Isometry3d::new(p + Vec3::Y * y, Quat::from_rotation_x(-FLAT))
+    Isometry3d::new(p + Vec3::Y * y, Quat::from_rotation_x(-FRAC_PI_2))
 }

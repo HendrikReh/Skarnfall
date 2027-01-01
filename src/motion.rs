@@ -4,15 +4,25 @@
 
 use bevy::prelude::*;
 
-use crate::{
+use skarnfall_core::{
     bugs::Bug,
-    game::{Phase, Run},
-    world::Field,
+    combat::{Missile, Shell, Tower},
+    data::BugKind,
+    field::Field,
+    run::{Phase, Run},
 };
 
 /// Where the last two steps left something. Anything a step moves needs this.
 #[derive(Component, Default)]
 pub struct Motion(Option<[Transform; 2]>);
+
+/// Everything the rules move is drawn between two steps.
+pub fn follow_ticks(app: &mut App) {
+    app.register_required_components::<Bug, Motion>();
+    app.register_required_components::<Tower, Motion>();
+    app.register_required_components::<Shell, Motion>();
+    app.register_required_components::<Missile, Motion>();
+}
 
 /// How far the picture is between the last two steps, from 0 to 1.
 #[derive(Resource)]
@@ -42,6 +52,27 @@ pub fn record(mut moving: Query<(&mut Motion, &Transform)>) {
     }
 }
 
+/// Draw beside the road using the heading across a short stretch of it.
+/// The heading of a single segment jumps at each joint. Keep the blended
+/// height for climbing and flight, and the Sexton's exposed-body position.
+fn draw_offset(bug: &Bug, field: &Field, blend: f32, at: &mut Vec3) {
+    if bug.offset == 0.0 || bug.kind == BugKind::Sexton {
+        return;
+    }
+    let path = if bug.def().flying {
+        &field.air[bug.lane]
+    } else {
+        &field.lanes[bug.lane]
+    };
+    let d = bug.drawn(blend).0;
+    let (center, heading) = path.sample(d);
+    // A quarter unit on either side spans roughly two pieces of a bend.
+    let chord = path.sample(d + 0.25).0 - path.sample(d - 0.25).0;
+    let dir = chord.normalize_or(heading);
+    at.x = center.x - dir.z * bug.offset;
+    at.z = center.z + dir.x * bug.offset;
+}
+
 /// After the steps of a frame, however many there were.
 pub fn blend(
     clock: Res<Time<Fixed>>,
@@ -64,7 +95,7 @@ pub fn blend(
                 scale: from.scale.lerp(to.scale, blend.0),
             };
             if let Some(bug) = bug {
-                bug.draw_offset(&field, &blend, &mut t.translation);
+                draw_offset(bug, &field, blend.0, &mut t.translation);
             }
         }
     }

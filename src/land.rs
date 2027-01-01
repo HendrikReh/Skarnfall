@@ -1,5 +1,5 @@
-//! The lie of the land: relief, layered cliffs, table mountains, basins, rubble and what drifts through the air.
-//! Nothing here touches the rules. Ranges and speeds are measured on the flat.
+//! The look of the land: relief, layered cliffs, table mountains, basins, rubble and what drifts through the air.
+//! Its shape comes from `Field`. Nothing here touches the rules.
 
 use std::f32::consts::{PI, TAU};
 
@@ -13,143 +13,13 @@ use bevy::{
 };
 use rand::{Rng, SeedableRng, rngs::StdRng};
 
-use crate::{
+use skarnfall_core::{
     data::*,
-    game::{Level, Run},
-    world::{CameraRig, Field, Lane, fbm, hash, noise, smooth},
+    field::{FLOOR, Feature, Field, fbm, hash, noise, smooth},
+    run::{Level, Run},
 };
 
-/// How deep the road is cut into the land. It rises to the Beacon's doorstep at the end.
-pub const ROAD_DEPTH: f32 = 0.60;
-const DOORSTEP: f32 = 0.12;
-/// Half the width of the road's floor, and where the land begins again.
-const FLOOR: f32 = 1.06;
-
-pub const HALF: Vec2 = Vec2::new(COLS as f32 * CELL / 2.0, ROWS as f32 * CELL / 2.0);
-
-/// A table mountain (height above zero) or a basin (below).
-#[derive(Clone, Copy, Debug)]
-pub struct Feature {
-    pub at: Vec2,
-    pub r: f32,
-    pub h: f32,
-}
-
-/// How far outside the playing field a point is.
-pub fn outside(p: Vec2) -> f32 {
-    (p.abs() - HALF).max(Vec2::ZERO).length()
-}
-
-/// Picks places for table mountains and basins, inside the field only where no tower would miss the room.
-pub fn features(map: usize, lanes: &[Lane], air: &[Lane], beacon: Vec3) -> Vec<Feature> {
-    let l = &MAPS[map].land;
-    let mut rng = StdRng::seed_from_u64(MAPS[map].seed * 7 + 5);
-    let mut out: Vec<Feature> = vec![];
-    let near = |lanes: &[Lane], p: Vec2| lanes.iter().map(|l| l.distance(p)).fold(f32::MAX, f32::min);
-    // Road within reach of a tower that would stand there.
-    let worth = |p: Vec2| lanes.iter().map(|l| (0..(l.len * 2.0) as i32).filter(|i| l.sample(*i as f32 * 0.5).0.xz().distance(p) < 8.0).count()).sum::<usize>() as f32 * 0.5;
-    let inside = l.mesas + l.basins;
-    let mut tries = 0;
-    while out.len() < inside + 9 && tries < 20_000 {
-        tries += 1;
-        let inner = out.len() < inside;
-        let high = if inner { out.len() < l.mesas } else { rng.random_bool(0.62) };
-        let p = if inner { Vec2::new(rng.random_range(-24.0..24.0), rng.random_range(-14.5..14.5)) } else { Vec2::new(rng.random_range(-40.0..40.0), rng.random_range(-27.0..22.0)) };
-        let r = if inner { rng.random_range(1.5..2.3) } else { rng.random_range(2.4..4.6) };
-        // Give up a little more room the longer the search takes.
-        let limit = 8.0 + tries as f32 * 0.004;
-        let room = if inner { r + 3.6 } else { r + 2.4 };
-        let clear = near(lanes, p) > room && p.distance(beacon.xz()) > r + 6.0 && out.iter().all(|f| f.at.distance(p) > f.r + r + 1.0) && l.sights.iter().all(|s| Vec2::new(s.1, s.2).distance(p) > r + 3.0);
-        if !clear || (inner && worth(p) > limit) || (!inner && outside(p) < r + 0.6) {
-            continue;
-        }
-        // Nothing tall where it would hide the road from the camera or stand in the way of flyers.
-        if high && (near(air, p) < r + 1.2 || (!inner && p.y > 6.0 && p.x.abs() < 31.0)) {
-            continue;
-        }
-        let h = match (high, inner) {
-            (true, true) => rng.random_range(1.7..2.7),
-            (true, false) => rng.random_range(3.0..6.5),
-            (false, true) => -rng.random_range(0.8..1.1),
-            (false, false) => -rng.random_range(0.9..1.5),
-        };
-        out.push(Feature { at: p, r, h });
-    }
-    out
-}
-
-impl Field {
-    /// Height of the road's floor.
-    pub fn road_level(&self, p: Vec3) -> f32 {
-        -(DOORSTEP + (ROAD_DEPTH - DOORSTEP) * smooth(3.4, 9.0, p.xz().distance(self.beacon.xz())))
-    }
-
-    /// Where the lane runs, on the road's floor.
-    pub fn floor(&self, lane: usize, d: f32) -> (Vec3, Vec3) {
-        let (p, dir) = self.lanes[lane].sample_past(d);
-        (p + Vec3::Y * self.road_level(p), dir)
-    }
-
-    /// The land as it would be without the road.
-    pub fn land(&self, p: Vec2) -> f32 {
-        self.land_at(p, self.path_distance(p))
-    }
-
-    fn land_at(&self, p: Vec2, d: f32) -> f32 {
-        let def = &MAPS[self.map];
-        let (l, s) = (&def.land, def.seed as f32 * 13.7);
-        // Level ground around the Beacon.
-        let calm = smooth(4.0, 9.0, p.distance(self.beacon.xz()));
-        let roll = fbm(p * 0.085 + s, 3);
-        let away = smooth(2.2, 7.5, d);
-        let mut h = calm * (0.24 * roll + away * l.hills * (roll * 1.8 - 0.55));
-        // Ripples, broken up by a second noise so that they come and go.
-        let (rh, len) = l.ripples;
-        let warp = noise(p * 0.22 + s, 0) * 5.0;
-        h += rh * ((p.x * 0.35 + p.y) * TAU / len + warp).sin() * smooth(1.6, 2.6, d) * smooth(0.25, 0.7, noise(p * 0.16 + s + 9.0, 0));
-        let e = outside(p);
-        if e > 0.0 {
-            let near_road = smooth(2.5, 9.0, d);
-            // Keep the camera side low so it never hides the field.
-            let south = 1.0 - 0.82 * smooth(-8.0, 10.0, p.y);
-            let n = fbm(p * 0.055 + s, 4);
-            let ridge = 1.0 - (fbm(p * 0.035 + s + 40.0, 3) * 2.0 - 1.0).abs();
-            let mut m = smooth(0.4, 19.0, e) * near_road * south * (n * 6.0 + ridge * ridge * l.peaks - 1.0);
-            if l.terrace > 0.0 {
-                let t = m / l.terrace + (noise(p * 0.5 + s, 0) - 0.5) * 0.35;
-                m = l.terrace * (t.floor() + smooth(0.62, 0.95, t - t.floor()));
-            }
-            h += m;
-        }
-        for f in &self.features {
-            let q = p.distance(f.at) / f.r;
-            if q > 1.9 {
-                continue;
-            }
-            let q = q + (noise(p * 0.9 + s, 0) - 0.5) * 0.30 + (noise(p * 2.7 + s, 0) - 0.5) * 0.10;
-            if f.h > 0.0 {
-                // Scree at the foot.
-                h += 0.55 * (1.0 - smooth(0.9, 1.6, q));
-            } else {
-                h += f.h * (1.0 - smooth(0.50, 1.0, q)) + 0.34 * (-((q - 1.14) / 0.17).powi(2)).exp();
-            }
-        }
-        h
-    }
-
-    /// The surface: the land with the road cut into it.
-    pub fn height(&self, p: Vec2) -> f32 {
-        let d = self.path_distance(p);
-        self.height_at(p, d)
-    }
-
-    fn height_at(&self, p: Vec2, d: f32) -> f32 {
-        // The cliffs stand in front of this slope and hide it.
-        let w = smooth(FLOOR + 0.30, FLOOR + 0.50, d);
-        let floor = self.road_level(Vec3::new(p.x, 0.0, p.y)) + 0.05 * (noise(p * 1.7, 0) - 0.5);
-        if w <= 0.0 { floor } else { floor + (self.land_at(p, d) - floor) * w }
-    }
-}
+use crate::world::CameraRig;
 
 // ---------------------------------------------------------------- lookup
 
@@ -709,22 +579,6 @@ pub fn drift(time: Res<Time>, run: Res<Run>, rig: Res<CameraRig>, mut motes: Que
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_land_leaves_the_rules_alone() {
-        for (m, map) in MAPS.iter().enumerate() {
-            let f = Field::new(m);
-            let land = &map.land;
-            assert!(f.features.len() >= land.mesas + land.basins, "{}: only {} features", map.name, f.features.len());
-            for a in &f.features {
-                assert!(f.path_distance(a.at) > a.r + 2.3, "{}: {a:?} stands in the road", map.name);
-                assert!(a.h < 0.0 || f.air.iter().all(|l| l.distance(a.at) > a.r + 1.0), "{}: {a:?} stands in the way of flyers", map.name);
-            }
-            // Most of the field stays free for towers.
-            let free = (0..COLS * ROWS).filter(|k| f.can_build(IVec2::new(k % COLS, k / COLS))).count();
-            assert!(free > 200, "{}: {free} cells", map.name);
-        }
-    }
 
     #[test]
     fn towers_stand_on_the_ground_and_mines_on_the_road() {

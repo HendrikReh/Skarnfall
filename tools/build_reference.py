@@ -48,6 +48,7 @@ GROUPS = {
         "docs/decisions/0002-content.md": "02 · Runtime content",
         "docs/decisions/0003-progress.md": "03 · Earned progress",
         "docs/decisions/0004-distribution.md": "04 · Distribution",
+        "docs/decisions/0005-packages.md": "05 · Packages",
     },
 }
 PAGES = {path: Path(path).stem.lower() + ".html" for group in GROUPS.values() for path in group}
@@ -98,7 +99,7 @@ def destination(root, source, href):
         return PAGES[name] + suffix
     # Link to repository source without copying it into the site.
     if (name not in {"README.md", "LICENSE.md", "CHANGELOG.md", "docs/screenshots/menu.png"}
-            and not name.startswith(("src/", "tests/fixtures/", "tools/"))):
+            and not name.startswith(("src/", "crates/", "tests/fixtures/", "tools/"))):
         raise ValueError(f"unreviewed target in {source}")
     kind = "tree" if target.is_dir() else "blob"
     return f"{REPO}/{kind}/main/{quote(name)}{suffix}"

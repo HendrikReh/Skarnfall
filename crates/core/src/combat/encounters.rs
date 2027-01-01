@@ -1,6 +1,6 @@
 //! Stationary formations isolate targeting and damage from movement.
 use super::*;
-use crate::{bugs, game::regression::encounter};
+use crate::{bugs, regression::encounter};
 
 fn enemy(world: &mut World, kind: BugKind, at: Vec3, order: u64) -> Entity {
     let mut bug = Bug::new(kind, 0, 0.0, 0.0, 1.0);
@@ -186,14 +186,7 @@ fn mine_reaches_a_buried_body_that_wire_and_lightning_cannot_target() {
     let mut app = encounter();
     app.add_systems(
         Update,
-        (
-            bugs::move_bugs,
-            barricades,
-            towers_fire,
-            apply_hits,
-            show_mines,
-        )
-            .chain(),
+        (bugs::move_bugs, barricades, towers_fire, apply_hits).chain(),
     );
     let w = app.world_mut();
     let field = w.resource::<Field>();
@@ -206,11 +199,6 @@ fn mine_reaches_a_buried_body_that_wire_and_lightning_cannot_target() {
         ))
         .id();
     let mines = ready(w, TowerKind::Minefield, center);
-    let nodes: Vec<_> = (0..6).map(|_| w.spawn(Transform::default()).id()).collect();
-    w.entity_mut(mines).insert(Rig {
-        mines: nodes.clone(),
-        ..default()
-    });
     let arc = ready(w, TowerKind::Arc, center + Vec3::X);
     let wire = ready(w, TowerKind::Barricade, center);
     app.update();
@@ -222,8 +210,6 @@ fn mine_reaches_a_buried_body_that_wire_and_lightning_cannot_target() {
     let t = w.get::<Tower>(mines).unwrap();
     assert!(t.dealt > 0.0 && (t.dealt - damage(w, worm)).abs() < 0.001);
     assert_eq!((t.armed & 0b111).count_ones(), 2);
-    let spent = t.armed.trailing_ones() as usize;
-    assert!(w.get::<Transform>(nodes[spent]).unwrap().scale.x < 0.01);
     w.despawn(worm);
     for _ in 0..160 {
         app.update();
@@ -232,6 +218,4 @@ fn mine_reaches_a_buried_body_that_wire_and_lightning_cannot_target() {
         app.world().get::<Tower>(mines).unwrap().armed & 0b111,
         0b111
     );
-    assert!(app.world().get::<Transform>(nodes[spent]).unwrap().scale.x > 0.5);
-    assert!(app.world().get::<Transform>(nodes[3]).unwrap().scale.x < 0.01);
 }

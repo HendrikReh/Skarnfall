@@ -1,5 +1,11 @@
 # Skarnfall changes
 
+## Unreleased
+
+### Development
+
+The rules moved into their own package, `skarnfall-core`. The game draws, plays and saves around it. A second program, `skarnfall-sim`, follows recorded battles without a renderer and replaces `SKARN_TRACE=headless`. Battles, saves and balance are unchanged. See [how the game fits together](docs/architecture/overview.md).
+
 ## 0.4.0
 
 Towers, creatures, waves and difficulty keep their values from 0.3.2.

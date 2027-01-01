@@ -1,6 +1,6 @@
 # Editing game content
 
-The current source of authored rules is [data.rs](../../src/data.rs). Typed RON definitions and generated maps are planned. Until the migration is complete, edit the existing tables and verify the corresponding guide and voice tests.
+The current source of authored rules is [data.rs](../../crates/core/src/data.rs). Typed RON definitions and generated maps are planned. Until the migration is complete, edit the existing tables and verify the corresponding guide and voice tests.
 
 ## Towers and creatures
 

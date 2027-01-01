@@ -7,103 +7,54 @@ use std::collections::HashMap;
 
 use bevy::{audio::Volume, prelude::*};
 use rand::Rng;
-
-use crate::{
-    game::{Phase, Run},
-    save::Save,
-    world::CameraRig,
+use skarnfall_core::{
+    cues::{Sfx, Sound},
+    run::{Phase, Run},
 };
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Sound {
-    Rifle,
-    Cannon,
-    Mortar,
-    Blast,
-    Pop,
-    Zap,
-    Cryo,
-    Lance,
-    Missile,
-    Squish,
-    BigDeath,
-    Breach,
-    Dig,
-    Mine,
-    Wire,
-    Roar,
-    Choir,
-    Alarm,
-    Horn,
-    WaveClear,
-    Build,
-    Upgrade,
-    Sell,
-    Click,
-    Deny,
-    StrikeCharge,
-    StrikeFire,
-    Overclock,
-    Victory,
-    Defeat,
+use crate::{save::Save, world::CameraRig};
+
+/// file, variants, volume, shortest gap between two plays, pitch wobble, how far it pushes the music down
+const TABLE: [(Sound, &str, u8, f32, f32, f32, f32); 30] = [
+    (Sound::Rifle, "rifle", 3, 0.30, 0.10, 0.08, 0.0),
+    (Sound::Cannon, "cannon", 4, 0.34, 0.075, 0.06, 0.0),
+    (Sound::Mortar, "mortar", 3, 0.55, 0.12, 0.05, 0.10),
+    (Sound::Blast, "blast", 3, 0.85, 0.11, 0.10, 0.30),
+    (Sound::Pop, "pop", 3, 0.50, 0.09, 0.10, 0.10),
+    (Sound::Zap, "zap", 3, 0.30, 0.12, 0.08, 0.12),
+    (Sound::Cryo, "cryo", 1, 0.16, 0.42, 0.06, 0.0),
+    (Sound::Lance, "lance", 2, 0.75, 0.14, 0.05, 0.25),
+    (Sound::Missile, "missile", 2, 0.42, 0.13, 0.08, 0.05),
+    (Sound::Squish, "squish", 4, 0.34, 0.07, 0.16, 0.0),
+    (Sound::BigDeath, "bigdeath", 1, 0.95, 0.30, 0.07, 0.45),
+    (Sound::Breach, "breach", 2, 0.80, 0.35, 0.07, 0.35),
+    (Sound::Dig, "dig", 2, 0.42, 1.5, 0.08, 0.0),
+    (Sound::Mine, "mine", 3, 0.85, 0.09, 0.08, 0.25),
+    (Sound::Wire, "wire", 3, 0.34, 0.22, 0.12, 0.0),
+    (Sound::Roar, "roar", 1, 0.90, 1.2, 0.06, 0.40),
+    (Sound::Choir, "choir", 1, 0.36, 0.9, 0.05, 0.0),
+    (Sound::Alarm, "alarm", 1, 0.75, 0.80, 0.0, 0.35),
+    (Sound::Horn, "horn", 1, 0.62, 2.0, 0.0, 0.35),
+    (Sound::WaveClear, "waveclear", 1, 0.55, 0.5, 0.0, 0.25),
+    (Sound::Build, "build", 1, 0.70, 0.05, 0.06, 0.0),
+    (Sound::Upgrade, "upgrade", 1, 0.65, 0.05, 0.0, 0.0),
+    (Sound::Sell, "sell", 1, 0.55, 0.05, 0.05, 0.0),
+    (Sound::Click, "click", 1, 0.40, 0.03, 0.04, 0.0),
+    (Sound::Deny, "deny", 1, 0.50, 0.15, 0.0, 0.0),
+    (Sound::StrikeCharge, "strikecharge", 1, 0.75, 0.5, 0.0, 0.40),
+    (Sound::StrikeFire, "strikefire", 1, 1.0, 0.5, 0.0, 0.75),
+    (Sound::Overclock, "overclock", 1, 0.70, 0.5, 0.0, 0.30),
+    (Sound::Victory, "victory", 1, 0.85, 1.0, 0.0, 0.80),
+    (Sound::Defeat, "defeat", 1, 0.95, 1.0, 0.0, 0.80),
+];
+
+/// Steady fire. It leaves some voices free, so that a big blast is never lost in it.
+fn chatter(sound: Sound) -> bool {
+    matches!(sound, Sound::Rifle | Sound::Cannon | Sound::Squish | Sound::Cryo | Sound::Pop | Sound::Wire)
 }
 
-impl Sound {
-    /// file, variants, volume, shortest gap between two plays, pitch wobble, how far it pushes the music down
-    const TABLE: [(Self, &'static str, u8, f32, f32, f32, f32); 30] = [
-        (Self::Rifle, "rifle", 3, 0.30, 0.10, 0.08, 0.0),
-        (Self::Cannon, "cannon", 4, 0.34, 0.075, 0.06, 0.0),
-        (Self::Mortar, "mortar", 3, 0.55, 0.12, 0.05, 0.10),
-        (Self::Blast, "blast", 3, 0.85, 0.11, 0.10, 0.30),
-        (Self::Pop, "pop", 3, 0.50, 0.09, 0.10, 0.10),
-        (Self::Zap, "zap", 3, 0.30, 0.12, 0.08, 0.12),
-        (Self::Cryo, "cryo", 1, 0.16, 0.42, 0.06, 0.0),
-        (Self::Lance, "lance", 2, 0.75, 0.14, 0.05, 0.25),
-        (Self::Missile, "missile", 2, 0.42, 0.13, 0.08, 0.05),
-        (Self::Squish, "squish", 4, 0.34, 0.07, 0.16, 0.0),
-        (Self::BigDeath, "bigdeath", 1, 0.95, 0.30, 0.07, 0.45),
-        (Self::Breach, "breach", 2, 0.80, 0.35, 0.07, 0.35),
-        (Self::Dig, "dig", 2, 0.42, 1.5, 0.08, 0.0),
-        (Self::Mine, "mine", 3, 0.85, 0.09, 0.08, 0.25),
-        (Self::Wire, "wire", 3, 0.34, 0.22, 0.12, 0.0),
-        (Self::Roar, "roar", 1, 0.90, 1.2, 0.06, 0.40),
-        (Self::Choir, "choir", 1, 0.36, 0.9, 0.05, 0.0),
-        (Self::Alarm, "alarm", 1, 0.75, 0.80, 0.0, 0.35),
-        (Self::Horn, "horn", 1, 0.62, 2.0, 0.0, 0.35),
-        (Self::WaveClear, "waveclear", 1, 0.55, 0.5, 0.0, 0.25),
-        (Self::Build, "build", 1, 0.70, 0.05, 0.06, 0.0),
-        (Self::Upgrade, "upgrade", 1, 0.65, 0.05, 0.0, 0.0),
-        (Self::Sell, "sell", 1, 0.55, 0.05, 0.05, 0.0),
-        (Self::Click, "click", 1, 0.40, 0.03, 0.04, 0.0),
-        (Self::Deny, "deny", 1, 0.50, 0.15, 0.0, 0.0),
-        (Self::StrikeCharge, "strikecharge", 1, 0.75, 0.5, 0.0, 0.40),
-        (Self::StrikeFire, "strikefire", 1, 1.0, 0.5, 0.0, 0.75),
-        (Self::Overclock, "overclock", 1, 0.70, 0.5, 0.0, 0.30),
-        (Self::Victory, "victory", 1, 0.85, 1.0, 0.0, 0.80),
-        (Self::Defeat, "defeat", 1, 0.95, 1.0, 0.0, 0.80),
-    ];
-    /// Steady fire. It leaves some voices free, so that a big blast is never lost in it.
-    fn chatter(self) -> bool {
-        matches!(self, Self::Rifle | Self::Cannon | Self::Squish | Self::Cryo | Self::Pop | Self::Wire)
-    }
-}
 const VOICES: usize = 56;
 const KEPT_FREE: usize = 18;
-
-#[derive(Message, Clone, Copy)]
-pub struct Sfx {
-    pub(crate) sound: Sound,
-    at: Option<Vec3>,
-}
-
-impl Sfx {
-    pub fn ui(sound: Sound) -> Self {
-        Self { sound, at: None }
-    }
-    pub fn at(sound: Sound, p: Vec3) -> Self {
-        Self { sound, at: Some(p) }
-    }
-}
 
 struct Clip {
     files: Vec<Handle<AudioSource>>,
@@ -147,7 +98,7 @@ const TRACKS: [(Music, &str); 3] = [(Music::Menu, "music_menu"), (Music::Battle,
 
 pub fn load_audio(mut commands: Commands, server: Res<AssetServer>) {
     commands.insert_resource(Clips(
-        Sound::TABLE
+        TABLE
             .iter()
             .map(|&(s, f, n, volume, gap, wobble, duck)| {
                 let files = (1..=n).map(|i| server.load(format!("audio/{f}_{i}.ogg"))).collect();
@@ -181,7 +132,7 @@ pub fn play_sfx(mut commands: Commands, time: Res<Time<Real>>, mut reqs: Message
     let effects = if dev.as_ref().is_some_and(|dev| dev.log_sound) { 8 } else { effects };
     for r in reqs.read() {
         // The menu battle is scenery: keep it silent apart from the interface.
-        if effects == 0 || free <= if r.sound.chatter() { KEPT_FREE } else { 0 } || (run.demo && !matches!(r.sound, Sound::Click | Sound::Deny)) {
+        if effects == 0 || free <= if chatter(r.sound) { KEPT_FREE } else { 0 } || (run.demo && !matches!(r.sound, Sound::Click | Sound::Deny)) {
             continue;
         }
         let Some(c) = clips.0.get_mut(&r.sound) else { continue };
@@ -234,12 +185,12 @@ pub fn mix_music(time: Res<Time<Real>>, run: Res<Run>, save: Res<Save>, mut duck
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::Difficulty;
+    use skarnfall_core::data::Difficulty;
 
     #[test]
     fn required_effect_variants_and_tracks_exist() {
         let audio = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/audio");
-        for (_, name, variants, ..) in Sound::TABLE {
+        for (_, name, variants, ..) in TABLE {
             for i in 1..=variants {
                 assert!(audio.join(format!("{name}_{i}.ogg")).is_file(), "missing {name}_{i}");
             }

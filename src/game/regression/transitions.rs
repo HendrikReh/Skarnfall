@@ -1,36 +1,48 @@
 //! Follow input through the pre-tick systems, level replacement and fixed simulation.
 use super::*;
-use crate::combat::{self, Hit};
+use crate::{
+    build::{pick, settle},
+    combat, fx,
+};
 use bevy::time::TimeUpdateStrategy;
+use skarnfall_core::{
+    Rules,
+    bugs::Bug,
+    build::build_actions,
+    combat::{Aim, Hit},
+    run::{PREP, run_actions},
+};
 
 fn session() -> App {
     let mut app = stage();
     // The real level builder also needs the scenery, Beacon and burrow handles.
-    app.add_plugins(MinimalPlugins)
+    app.add_plugins((MinimalPlugins, Rules))
         .insert_resource(Models(
             model_names()
                 .map(|name| (name, Handle::default()))
                 .collect(),
         ))
         .init_resource::<ButtonInput<MouseButton>>()
-        .init_resource::<CameraRig>()
         .init_resource::<Palette>()
         .init_resource::<Assets<Image>>()
-        .add_message::<Hit>()
         .add_systems(Startup, combat::load_strike)
         .add_systems(
             RunFixedMainLoop,
             (
                 keyboard,
+                menu_actions,
+                pick,
                 build_actions,
                 run_actions,
+                settle,
+                fx::play_effects,
                 load_level,
                 apply_speed,
             )
                 .chain()
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
         );
-    crate::install_simulation(&mut app);
+    crate::show_battle(&mut app);
     let step = app.world().resource::<Time<Fixed>>().timestep();
     app.insert_resource(TimeUpdateStrategy::ManualDuration(step));
     app.update(); // Prime the real clock before counting simulated ticks.

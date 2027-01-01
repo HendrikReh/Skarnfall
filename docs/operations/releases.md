@@ -22,7 +22,7 @@ unzip -q dist/Skarnfall-snapshot.zip -d "$stage"
 )
 ```
 
-The [source selection](../../tools/release.py) includes the Cargo files, licence, release notes, project documentation, runtime assets, source, pages, fixtures and build tools. It omits agent configuration, Git and Beads data, credentials directories and build output. It scans for known private path prefixes, the old project name, private key markers and email addresses in selected text formats. Inspect media metadata and any unfamiliar files manually.
+The [source selection](../../tools/release.py) includes the Cargo files, licence, release notes, project documentation, runtime assets, source, pages, fixtures and build tools. The packages under `crates` contribute Rust sources and manifests. It omits agent configuration, Git and Beads data, credentials directories and build output. It scans for known private path prefixes, the old project name, private key markers and email addresses in selected text formats. Inspect media metadata and any unfamiliar files manually.
 
 ## Verify the candidate
 

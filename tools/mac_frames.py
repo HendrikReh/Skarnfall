@@ -73,7 +73,8 @@ def source_id():
     # Capture local code changes even in a source snapshot without Git metadata.
     digest = hashlib.sha256()
     for path in [ROOT / "Cargo.toml", ROOT / "Cargo.lock", ROOT / "tools/assets.sha256",
-                 *sorted((ROOT / "src").rglob("*.rs"))]:
+                 *sorted((ROOT / "src").rglob("*.rs")),
+                 *sorted((ROOT / "crates").rglob("*.rs")), *sorted((ROOT / "crates").rglob("*.toml"))]:
         digest.update(path.relative_to(ROOT).as_posix().encode() + b"\0")
         digest.update(hashlib.sha256(path.read_bytes()).digest())
     return digest.hexdigest()

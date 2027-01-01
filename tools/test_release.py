@@ -93,13 +93,16 @@ class ReleaseTests(unittest.TestCase):
             ]}
 
         nodes = [
-            node("game", ("tests", "dev"), ("compiler", "build"), ("engine", None)),
+            node("game", ("tests", "dev"), ("compiler", "build"), ("engine", None), ("rules", None)),
             node("tests", ("shrinker", None), ("common", None)),
             node("compiler", ("common", "dev", None)),
             node("engine"), node("common"), node("shrinker"),
+            node("rules", ("dice", None), ("shrinker", "dev")), node("dice"),
+            node("simulator", ("rules", None), ("terminal", None)), node("terminal"),
         ]
-        graph = {"resolve": {"root": "game", "nodes": nodes}}
-        self.assertEqual(player_graph(graph), {"compiler", "common", "engine"})
+        graph = {"resolve": {"root": "game", "nodes": nodes},
+                 "workspace_members": ["game", "rules", "simulator"]}
+        self.assertEqual(player_graph(graph), {"compiler", "common", "engine", "dice"})
 
     def test_nested_notice_does_not_cover_parent(self):
         info = {"name": "example", "version": "1.0", "license": "MIT",

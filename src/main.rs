@@ -7,12 +7,13 @@ mod audio;
 mod bugs;
 mod build;
 mod combat;
-mod data;
 #[cfg(feature = "developer")]
 mod dev;
-mod garrison;
 mod fx;
 mod game;
+mod garrison;
+#[cfg(test)]
+mod guide;
 mod land;
 mod motion;
 #[cfg(test)]
@@ -24,8 +25,9 @@ mod voice;
 mod world;
 
 use bevy::{asset::AssetPlugin, light::DirectionalLightShadowMap, prelude::*, window::WindowResolution};
+use skarnfall_core::{Rules, Tick, build::build_actions, field::Field, run::{Run, run_actions}};
 
-use game::{LoadLevel, Run};
+use game::LoadLevel;
 
 /// Inside a .app bundle assets live in Contents/Resources; during development, next to Cargo.toml.
 fn asset_dir() -> String {
@@ -47,21 +49,14 @@ fn main() {
         std::process::exit(2)
     });
     #[cfg(feature = "developer")]
-    let session = dev::replay::Session::from_env(&dev).unwrap_or_else(|error| {
+    let session = dev::replay::from_env(&dev).unwrap_or_else(|error| {
         eprintln!("Invalid trace configuration: {error}");
         std::process::exit(2)
     });
     #[cfg(feature = "developer")]
-    if session.as_ref().is_some_and(dev::replay::Session::headless) {
-        if !session.unwrap().run_headless() {
-            std::process::exit(1);
-        }
-        return;
-    }
-    #[cfg(feature = "developer")]
-    let playback = session.as_ref().and_then(dev::replay::Session::playback);
+    let playback = session.as_ref().filter(|s| s.is_playback()).map(|s| s.tape().identity().expect("validated tape"));
     #[cfg(not(feature = "developer"))]
-    let playback: Option<(usize, data::Difficulty)> = None;
+    let playback: Option<(usize, skarnfall_core::data::Difficulty)> = None;
     let replaying = playback.is_some();
     #[cfg(feature = "developer")]
     let (testing, save, storage) = if dev.active() || session.is_some() {
@@ -105,21 +100,18 @@ fn main() {
     .insert_resource(storage)
     .insert_resource(save)
     .insert_resource(run)
-    .insert_resource(world::Field::new(0))
+    .insert_resource(Field::new(0))
     .init_resource::<land::Relief>()
     .init_resource::<world::Palette>()
+    .init_resource::<world::Scrub>()
     .init_resource::<world::CameraRig>()
     .init_resource::<build::Selection>()
     .init_resource::<build::Hover>()
     .init_resource::<ui::PointerOverUi>()
     .init_resource::<audio::Duck>()
     .init_resource::<voice::Announcer>()
-    .add_message::<game::Action>()
     .add_message::<LoadLevel>()
     .add_message::<ui::RebuildUi>()
-    .add_message::<audio::Sfx>()
-    .add_message::<voice::Say>()
-    .add_message::<combat::Hit>()
     .add_observer(rig::attach_rig)
     .add_observer(ui::on_activate)
     .add_systems(
@@ -137,7 +129,8 @@ fn main() {
                 #[cfg(feature = "developer")]
                 dev::bot,
                 garrison::stage_demo).chain().run_if(move || !replaying),
-            (build::build_actions, game::run_actions, ui::copy_report).chain().run_if(move || !replaying),
+            (game::menu_actions, build::pick, build_actions, run_actions, build::settle, ui::copy_report).chain().run_if(move || !replaying),
+            fx::play_effects,
             game::load_level,
             game::apply_speed,
         ).chain().in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
@@ -164,7 +157,7 @@ fn main() {
                 audio::mix_music,
             )
                 .chain(),
-            (save::persist, ui::rebuild, ui::forecast, ui::tooltip, ui::tower_panel, ui::live_text, ui::sync_buttons, ui::settings::sync, ui::caption, ui::skin_buttons, game::scale_ui,
+            (save::persist, ui::watch_run, ui::rebuild, ui::forecast, ui::tooltip, ui::tower_panel, ui::live_text, ui::sync_buttons, ui::settings::sync, ui::caption, ui::skin_buttons, game::scale_ui,
                 #[cfg(feature = "developer")]
                 dev::shots,
                 #[cfg(feature = "developer")]
@@ -172,7 +165,8 @@ fn main() {
         )
             .chain(),
     );
-    install_simulation(&mut app);
+    app.add_plugins(Rules);
+    show_battle(&mut app);
     #[cfg(feature = "developer")]
     {
         if testing {
@@ -182,7 +176,7 @@ fn main() {
             app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f32(1.0 / 30.0)));
         }
         if let Some(session) = session {
-            session.install(&mut app);
+            dev::replay::install(session, &mut app);
         }
         app.insert_resource(dev);
     }
@@ -190,32 +184,22 @@ fn main() {
     app.run();
 }
 
-/// Combat receives the same delta at 1× and 3×. A defeat also stops any
-/// remaining catch-up ticks in this frame, before virtual time is paused.
+/// Dresses what the rules create, and poses it at the end of every tick.
 /// What the ticks move is drawn in between them, see `motion`.
-fn install_simulation(app: &mut App) {
-    app.insert_resource(Time::<Fixed>::from_hz(60.0))
-        .init_resource::<motion::Blend>()
+fn show_battle(app: &mut App) {
+    app.init_resource::<motion::Blend>()
+        .add_observer(bugs::dress)
+        .add_observer(bugs::start_tumble)
+        .add_observer(combat::dress_tower)
+        .add_observer(combat::dress_shell)
+        .add_observer(combat::dress_missile)
         .add_systems(PreUpdate, motion::restore)
         .add_systems(RunFixedMainLoop, motion::blend.in_set(RunFixedMainLoopSystems::AfterFixedMainLoop))
         .add_systems(
             FixedUpdate,
-            (
-                game::wave_flow,
-                bugs::move_bugs,
-                bugs::bug_specials,
-                combat::barricades,
-                combat::towers_fire,
-                combat::projectiles,
-                combat::strikes,
-                combat::apply_hits,
-                bugs::reap,
-                bugs::dying,
-                motion::record,
-            )
-                .chain()
-                .run_if(|run: Res<Run>| !run.paused && run.phase != game::Phase::Lost),
+            (fx::play_effects, combat::pose_towers, combat::strike_columns, bugs::tumble, game::keep_results, motion::record).chain().in_set(Tick::Show),
         );
+    motion::follow_ticks(app);
 }
 
 /// Quit at once. Bevy's orderly shutdown can lock up on macOS: the main thread waits for the render
